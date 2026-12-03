@@ -36,9 +36,9 @@ and `PolarSplineBasis`) instead. The `Basis` re-export from `CompactBasisFunctio
   `form = :div`) for per-axis `Periodic()`, `Free()`, and `Dirichlet()` boundary conditions
   (including one-sided combinations), providing exact sparse incidence matrices (`Dx`, `Dy`,
   `G`, `C` with `C * G == 0`), shared-quadrature `TensorProductQuadrature` and
-  `KroneckerMass` operators across all four spaces, and factored Greville commuting
-  projectors `project_0form`, `project_1form`, and `project_2form` in both `Float64` and
-  `Float32`.
+  `KroneckerMass` operators across all four spaces, and factored Greville projectors
+  `project_0form`, `project_1form`, and `project_2form` that commute up to the accuracy of the
+  histopolation quadrature (`nq_proj`) in both `Float64` and `Float32`.
 
 ## [0.5.0] — 2026-11-20
 

@@ -27,11 +27,13 @@ assemblies of a [`SplineQuadrature`](@ref), and a stiffness matrix on a periodic
 *singular*: the constants the basis represents lie in its kernel. The `kernel` keyword says
 what to do about that. `:reject` is the default and throws, since a singular assembly is
 usually too coarse a quadrature rather than an intended one. `:project` states that the
-kernel is the constants and asks for the solution that has no constant component — the
-mean-free solution — which is what ``-\phi'' = \rho`` on a periodic domain asks for. Both
-periodic representations implement it, each in the way its own structure allows, and both
-verify the assertion rather than trusting it. Neither forms the rank-one shift
-``\mathbb{M} + \mathbb{1}\mathbb{1}^T/N`` that would remove the singularity by filling the
+kernel is the constant function (represented by ``\mathbb{1}`` for a partition-of-unity
+basis, or by `1 ./ b.weights` when built via [`mass_operator`](@ref) for a non-uniform
+periodic [`MSplineBasis`](@ref)) and asks for the solution orthogonal to that kernel vector
+— the mean-free solution for a partition-of-unity basis — which is what ``-\phi'' = \rho`` on
+a periodic domain asks for. Both periodic representations implement it, each in the way its
+own structure allows, and both verify the assertion rather than trusting it. Neither forms
+the rank-one shift ``\mathbb{M} + k k^T`` that would remove the singularity by filling the
 matrix in completely.
 
 !!! note "Where this does and does not matter"

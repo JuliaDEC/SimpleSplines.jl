@@ -127,6 +127,17 @@ if isdefined(JET, :JET_AVAILABLE) ? JET.JET_AVAILABLE : JET.JET_LOADABLE
 
     V0_dr = BSplineBasis(m8, 2, Periodic()) ⊗ BSplineBasis(m8, 2, Dirichlet())
     dr_jet = DeRhamComplex(V0_dr; form = :curl)
+    b_dir_jet = BSplineBasis(m8, 2, Dirichlet())
+    m_dir_jet = MSplineBasis(b_dir_jet)
+    @test isempty(JET.get_reports(JET.report_opt(SimpleSplines._build_projector_1d,
+        (typeof(b_dir_jet), typeof(m_dir_jet), Int, Type{Float64});
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(DeRhamComplex,
+        (typeof(V0_dr),);
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(V0 -> DeRhamComplex(V0; form = :div),
+        (typeof(V0_dr),);
+        target_modules = (SimpleSplines,))))
     @test isempty(JET.get_reports(JET.report_opt(ldiv!,
         (Matrix{Float64}, typeof(dr_jet.Q1[1].mass), Matrix{Float64});
         target_modules = (SimpleSplines,))))

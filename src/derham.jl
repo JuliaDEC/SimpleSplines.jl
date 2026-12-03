@@ -57,6 +57,10 @@ function _diff_matrix_1d(b0::RecombinedBSplineBasis, m1::MSplineBasis,
     return dropzeros!(D_free * R)
 end
 
+function _consecutive_pairs(pts::AbstractVector)
+    [(pts[i], pts[i + 1]) for i in 1:(length(pts) - 1)]
+end
+
 function _build_projector_1d(b0::AbstractBSplineBasis, m1::MSplineBasis,
         nq_proj::Int, ::Type{T}) where {T}
     N0 = nbasis(b0)
@@ -86,16 +90,13 @@ function _build_projector_1d(b0::AbstractBSplineBasis, m1::MSplineBasis,
     intervals = if bc isa Periodic
         [(xi[i], i < N0 ? xi[i + 1] : xi[1] + L) for i in 1:N0]
     elseif bc == (Free(), Free())
-        [(xi[i], xi[i + 1]) for i in 1:(N0 - 1)]
+        _consecutive_pairs(xi)
     elseif bc == (Dirichlet(), Dirichlet())
-        pts = vcat(T[a], xi, T[b])
-        [(pts[i], pts[i + 1]) for i in 1:(length(pts) - 1)]
+        _consecutive_pairs(vcat(T[a], xi, T[b]))
     elseif bc == (Dirichlet(), Free())
-        pts = vcat(T[a], xi)
-        [(pts[i], pts[i + 1]) for i in 1:(length(pts) - 1)]
+        _consecutive_pairs(vcat(T[a], xi))
     else # (Free(), Dirichlet())
-        pts = vcat(xi, T[b])
-        [(pts[i], pts[i + 1]) for i in 1:(length(pts) - 1)]
+        _consecutive_pairs(vcat(xi, T[b]))
     end
 
     qnodes = gauss_legendre_nodes(T, nq_proj)
@@ -224,7 +225,7 @@ struct DeRhamComplex{T, BV0, BV1, BV2, QV0, QV1, QV2, FT}
     hy_weights::Vector{Vector{T}}
 end
 
-function DeRhamComplex(V0::TensorProductBasis{T, 2};
+Base.@constprop :aggressive function DeRhamComplex(V0::TensorProductBasis{T, 2};
         form::Symbol = :curl, nq = nothing, dmax::Integer = 1,
         nq_proj = nothing) where {T}
     form === :curl || form === :div ||
