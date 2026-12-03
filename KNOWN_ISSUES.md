@@ -100,3 +100,28 @@
   within `16 * eps(T)`.
 - **kind:** found late
 - **found:** 2026-12-03
+
+### K13 · `findcell(m::UniformMesh, NaN)` throws `InexactError`
+
+- **location:** `src/bspline.jl:825-831`
+- **evidence:** in `findcell(m::UniformMesh, x::Number)`, `t = (x - m.a) / (m.b - m.a)` is
+  `NaN` when `x = NaN`, so both `t ≤ 0` and `t ≥ 1` evaluate to `false` and
+  `floor(Int, t * n)` at line 830 throws `InexactError(:Int64, (Int64, NaN))`. Calling
+  `evaluate_all!(zeros(T, p + 1), b, T(NaN))` on a uniform-mesh `BSplineBasis` or
+  `PeriodicBSplineBasis` hits this path on `9b11fdb` and on this branch alike, and
+  `MSplineBasis` forwards to its parent. Guarding `isfinite(x)` in `findcell` or
+  `evaluate_all!` avoids the exception.
+- **kind:** found late
+- **found:** 2026-12-03; older than `9b11fdb`
+
+### K14 · `evaluate` on a clamped `BSplineBasis` returns `NaN` at `floatmax(T)` for degree `p ≥ 1`
+
+- **location:** `src/bspline.jl:104-109`
+- **evidence:** for a clamped `BSplineBasis` of degree `p ≥ 1`, `evaluate(b, j, floatmax(T), 0)`
+  (and `floatmax(T) / 2`) returns `NaN` on `9b11fdb` and on this branch alike because `_bspline`
+  forms `(x - kv[k]) / a` and `(kv[k + p + 1] - x) / b`, which overflow to `±Inf` before
+  multiplying by `0` from the degree-0 base case. This propagates through
+  `evaluate(::MSplineBasis, j, x, 0)`, whereas `evaluate_all!` returns `0` via `!_inside(b, x)`.
+  Checking `_inside(b, x)` in `evaluate` avoids the overflow.
+- **kind:** found late
+- **found:** 2026-12-03; older than `9b11fdb`
