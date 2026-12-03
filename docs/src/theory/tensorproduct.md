@@ -213,9 +213,10 @@ evaluate(Bp, (4, 3), (0.3, 0.4), (1, 2)) ≈
 The last row is where the tensor-product structure stops paying. Such a matrix is still
 ``\Phi_a \, \mathrm{diag}(f \odot w) \, \Phi_b^{\mathsf T}`` with a ``D``-dimensional
 tabulation ``\Phi``, but no sequence of one-dimensional contractions gives it, so it needs the
-Kronecker product of the one-dimensional tables formed explicitly. `SimpleSplines` does not
-provide that; a package that needs it builds it from
-[`basis_values`](@ref)`(quadratures(q)[k], d)` and pays the storage.
+Kronecker product of the one-dimensional tables formed explicitly. [`weighted_matrix`](@ref)
+provides this assembly on a [`TensorProductQuadrature`](@ref) (single-basis or inter-basis)
+from [`basis_values`](@ref)`(quadratures(q)[k], d)` and pays that storage, while
+[`mixed_matrix`](@ref) assembles separable pure-derivative matrices as `kron(A_D, …, A_1)`.
 
 ## One boundary condition per axis
 

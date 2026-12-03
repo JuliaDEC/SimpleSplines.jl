@@ -149,15 +149,13 @@ function _build_projector_1d(b0::AbstractBSplineBasis, m1::MSplineBasis,
     return xi, I0_lu, H1_lu, h_nodes, h_weights
 end
 
-function _solve_2d_kron(F1::LU{T, Matrix{T}, Vector{Int}},
+function _solve_2d_kron!(F1::LU{T, Matrix{T}, Vector{Int}},
         F2::LU{T, Matrix{T}, Vector{Int}}, R::Matrix{T}) where {T}
-    buf = copy(R)
-    ldiv!(F1, buf)
-    buf_t = Matrix{T}(transpose(buf))
+    ldiv!(F1, R)
+    buf_t = Matrix{T}(transpose(R))
     ldiv!(F2, buf_t)
-    out = Matrix{T}(undef, size(R))
-    transpose!(out, buf_t)
-    return vec(out)
+    transpose!(R, buf_t)
+    return vec(R)
 end
 
 @doc raw"""
@@ -329,7 +327,7 @@ function _project_0form(xi_x::Vector{T}, xi_y::Vector{T},
 
         R[i, j] = convert(T, f(xi_x[i], xi_y[j]))
     end
-    return _solve_2d_kron(I0x_lu, I0y_lu, R)
+    return _solve_2d_kron!(I0x_lu, I0y_lu, R)
 end
 
 function _project_1form_hist_interp(hx_n::Vector{Vector{T}}, hx_w::Vector{Vector{T}},
@@ -347,7 +345,7 @@ function _project_1form_hist_interp(hx_n::Vector{Vector{T}}, hx_w::Vector{Vector
             R[m, j] = s
         end
     end
-    return _solve_2d_kron(H1x_lu, I0y_lu, R)
+    return _solve_2d_kron!(H1x_lu, I0y_lu, R)
 end
 
 function _project_1form_interp_hist(xi_x::Vector{T}, hy_n::Vector{Vector{T}},
@@ -365,7 +363,7 @@ function _project_1form_interp_hist(xi_x::Vector{T}, hy_n::Vector{Vector{T}},
             R[i, n] = s
         end
     end
-    return _solve_2d_kron(I0x_lu, H1y_lu, R)
+    return _solve_2d_kron!(I0x_lu, H1y_lu, R)
 end
 
 function _project_2form(hx_n::Vector{Vector{T}}, hx_w::Vector{Vector{T}},
@@ -390,7 +388,7 @@ function _project_2form(hx_n::Vector{Vector{T}}, hx_w::Vector{Vector{T}},
             R[m, n] = s
         end
     end
-    return _solve_2d_kron(H1x_lu, H1y_lu, R)
+    return _solve_2d_kron!(H1x_lu, H1y_lu, R)
 end
 
 @doc raw"""

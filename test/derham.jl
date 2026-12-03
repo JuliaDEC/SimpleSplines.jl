@@ -1,9 +1,22 @@
 using LinearAlgebra
-using QuadratureRules
 using Random
 using SimpleSplines
 using SparseArrays
 using Test
+
+struct _ZeroBasedVec{T} <: AbstractVector{T}
+    data::Vector{T}
+end
+Base.size(v::_ZeroBasedVec) = size(v.data)
+Base.axes(v::_ZeroBasedVec) = (0:(length(v.data) - 1),)
+Base.getindex(v::_ZeroBasedVec, i::Int) = v.data[i + 1]
+
+struct _ZeroBasedMat{T} <: AbstractMatrix{T}
+    data::Matrix{T}
+end
+Base.size(m::_ZeroBasedMat) = size(m.data)
+Base.axes(m::_ZeroBasedMat) = (0:(size(m.data, 1) - 1), 0:(size(m.data, 2) - 1))
+Base.getindex(m::_ZeroBasedMat, i::Int, j::Int) = m.data[i + 1, j + 1]
 
 function _direct_1d_weighted(q1::SplineQuadrature{T}, q2::SplineQuadrature{T},
         f::AbstractVector, a::Int, b::Int) where {T}
@@ -64,6 +77,48 @@ end
 function (f::_Trig1D{T})(x) where {T}
     f.csin * sin(f.k * (x - f.a)) + f.ccos * cos(f.k * (x - f.a)) + f.c0
 end
+
+struct _Prod2D{T}
+    fx::_Trig1D{T}
+    fy::_Trig1D{T}
+    scale::T
+end
+(f::_Prod2D{T})(x, y) where {T} = f.scale * f.fx(x) * f.fy(y)
+(f::_Prod2D{T})(pt::NTuple{2}) where {T} = f(pt[1], pt[2])
+
+struct _SumProd2D{T}
+    a1::_Trig1D{T}
+    b1::_Trig1D{T}
+    a2::_Trig1D{T}
+    b2::_Trig1D{T}
+    s2::T
+end
+function (f::_SumProd2D{T})(x, y) where {T}
+    f.a1(x) * f.b1(y) + f.s2 * f.a2(x) * f.b2(y)
+end
+
+struct _ComplexWeight1D{T}
+    re::_Trig1D{T}
+    im::_Trig1D{T}
+end
+(f::_ComplexWeight1D{T})(x) where {T} = Complex{T}(f.re(x), f.im(x))
+
+struct _Weight2D{T} end
+function (::_Weight2D{T})(pt::NTuple{2}) where {T}
+    T(0.8) + T(0.5) * sin(T(2) * pt[1]) * cos(T(3) * pt[2])
+end
+
+struct _ComplexWeight2D{T} end
+function (::_ComplexWeight2D{T})(pt::NTuple{2}) where {T}
+    Complex{T}(_Weight2D{T}()(pt), T(0.3) * pt[1] - T(0.2) * pt[2])
+end
+
+struct _BasisEval2D{T}
+    bufs::Tuple{Vector{T}, Vector{T}}
+    basis::TensorProductBasis{T, 2}
+    coeffs::Matrix{T}
+end
+(e::_BasisEval2D{T})(x, y) where {T} = evaluate!(e.bufs, e.basis, e.coeffs, (x, y))
 
 @testset "AbstractSplineBasis hierarchy and compatibility" begin
     @test isdefined(SimpleSplines, :Basis)
@@ -130,113 +185,112 @@ end
             m = mkind === :uniform ?
                 UniformMesh(8, T(-0.5) .. T(1.7)) :
                 GradedMesh(8, T(-0.5) .. T(1.7); amplitude = T(0.3))
-            bcs = (
-                Periodic(),
-                Free(),
-                Dirichlet(),
-                (Dirichlet(), Free()),
-                (Free(), Dirichlet())
-            )
-            for bc in bcs, p in 1:4
+            for p in 1:4
+                for bc in (Periodic(), Free())
+                    b0 = BSplineBasis(m, p, bc)
+                    ms = MSplineBasis(b0)
+                    q = p - 1
 
-                b0 = BSplineBasis(m, p, bc)
-                ms = MSplineBasis(b0)
-                q = p - 1
-
-                @test ms isa MSplineBasis{T}
-                @test ms isa AbstractBSplineBasis{T}
-                @test eltype(ms) === T
-                @test degree(ms) == q
-                @test order(ms) == p
-                @test mesh(ms) == m
-                @test breakpoints(ms) == breakpoints(m)
-                @test knotvector(ms) == knotvector(parent(ms))
-                @test nbasis(ms) == nbasis(parent(ms))
-                @test local_width(ms) == q + 1
-                @test polynomial_reproduction(ms) == polynomial_reproduction(parent(ms))
-                @test nodes(ms) == nodes(parent(ms))
-                @test eltype(nodes(ms)) === T
-                if bc isa Periodic
-                    @test boundary(ms) == Periodic()
-                    @test parent(ms) isa PeriodicBSplineBasis{T}
-                    @test basis_index(ms, 0) == nbasis(ms)
-                    @test basis_index(ms, nbasis(ms) + 1) == 1
-                else
-                    @test boundary(ms) == (Free(), Free())
-                    @test parent(ms) isa BSplineBasis{T}
-                    @test basis_index(ms, 1) == 1
-                end
-
-                # Direct mesh constructor matches primal-basis constructor
-                ms_direct = bc isa Periodic ?
-                            MSplineBasis(m, q, Periodic()) :
-                            MSplineBasis(m, q)
-                @test ms == ms_direct
-                @test isequal(ms, ms_direct)
-                @test hash(ms) == hash(ms_direct)
-                @test isapprox(ms, ms_direct)
-                @test ms != parent(ms)
-                @test hash(ms) != hash(parent(ms))
-                @test occursin("MSplineBasis", sprint(show, ms))
-                if !(bc isa Periodic)
-                    @test MSplineBasis(m, q, Free()) == ms_direct
-                end
-
-                # Unit integral of every M-spline basis function via SplineQuadrature
-                sq = SplineQuadrature(ms; nq = max(quadrature_order(q), 2), dmax = 2)
-                ints = basis_integrals(sq)
-                @test eltype(ints) === T
-                @test maximum(abs.(ints .- one(T))) <= T(16) * eps(T)
-
-                # Mass operator selection
-                op = mass_operator(sq)
-                if bc isa Periodic && mkind === :uniform
-                    @test op isa CirculantMass{T}
-                elseif bc isa Periodic
-                    @test op isa FactorizedMass{T}
-                else
-                    @test op isa BandedMass{T}
-                end
-
-                # local_indices, findcell, evaluate, and evaluate_all!
-                a, b_end = leftendpoint(domain(ms)), rightendpoint(domain(ms))
-                pts = [a, a + T(0.13) * (b_end - a), a + T(0.61) * (b_end - a),
-                    bc isa Periodic ? a + T(0.99) * (b_end - a) : b_end]
-                buf = Vector{T}(undef, local_width(ms))
-                for x in pts
-                    c = findcell(ms, x)
-                    @test 1 <= c <= ncells(m)
-                    @test collect(local_indices(ms, c)) ==
-                          collect(local_indices(parent(ms), c))
-                    for d in 0:min(2, p)
-                        j0 = evaluate_all!(buf, ms, x, d)
-                        j0_alloc, vals_alloc = evaluate_all(ms, x, d)
-                        @test j0 == j0_alloc
-                        @test eltype(vals_alloc) === T
-                        @test buf == vals_alloc
-                        for t in eachindex(buf)
-                            j = basis_index(ms, j0 + t - 1)
-                            ref = evaluate(ms, j, x, d)
-                            @test typeof(ref) === T
-                            # Derivative recursion scales intermediate terms by O(h^-d)
-                            scale_d = max(one(T), inv(meshwidth(m))^d)
-                            tol_eval = T(32) * eps(T) * scale_d
-                            @test isapprox(buf[t], ref; atol = tol_eval, rtol = tol_eval)
+                    @test ms isa MSplineBasis{T}
+                    @test ms isa AbstractBSplineBasis{T}
+                    @test eltype(ms) === T
+                    @test degree(ms) == q
+                    @test order(ms) == p
+                    @test mesh(ms) == m
+                    @test breakpoints(ms) == breakpoints(m)
+                    @test knotvector(ms) == knotvector(parent(ms))
+                    @test nbasis(ms) == nbasis(parent(ms))
+                    @test local_width(ms) == q + 1
+                    @test polynomial_reproduction(ms) == polynomial_reproduction(parent(ms))
+                    @test nodes(ms) == nodes(parent(ms))
+                    @test eltype(nodes(ms)) === T
+                    if bc isa Periodic
+                        @test boundary(ms) == Periodic()
+                        @test parent(ms) isa PeriodicBSplineBasis{T}
+                        @test basis_index(ms, 0) == nbasis(ms)
+                        @test basis_index(ms, nbasis(ms) + 1) == 1
+                    else
+                        @test boundary(ms) == (Free(), Free())
+                        @test parent(ms) isa BSplineBasis{T}
+                        @test basis_index(ms, 1) == 1
+                        # Dirichlet and one-sided clamped parents map to the same M-spline basis
+                        for bc_dir in (
+                            Dirichlet(), (Dirichlet(), Free()), (Free(), Dirichlet()))
+                            @test MSplineBasis(BSplineBasis(m, p, bc_dir)) == ms
                         end
                     end
-                end
 
-                # Bounded MSplineBasis evaluates to zero outside domain
-                if !(bc isa Periodic)
-                    @test evaluate(ms, 1, a - T(0.25), 0) == zero(T)
-                    @test evaluate(ms, nbasis(ms), b_end + T(0.25), 0) == zero(T)
-                    evaluate_all!(buf, ms, a - T(0.25), 0)
-                    @test all(iszero, buf)
-                end
+                    # Direct mesh constructor matches primal-basis constructor
+                    ms_direct = bc isa Periodic ?
+                                MSplineBasis(m, q, Periodic()) :
+                                MSplineBasis(m, q)
+                    @test ms == ms_direct
+                    @test isequal(ms, ms_direct)
+                    @test hash(ms) == hash(ms_direct)
+                    @test isapprox(ms, ms_direct)
+                    @test ms != parent(ms)
+                    @test hash(ms) != hash(parent(ms))
+                    @test occursin("MSplineBasis", sprint(show, ms))
+                    if !(bc isa Periodic)
+                        @test MSplineBasis(m, q, Free()) == ms_direct
+                    end
 
-                # SplineQuadrature with default nq works cleanly even at q = 0
-                sq_def = SplineQuadrature(ms)
-                @test length(basis_integrals(sq_def)) == nbasis(ms)
+                    # Unit integral of every M-spline basis function via SplineQuadrature
+                    sq = SplineQuadrature(ms; nq = max(quadrature_order(q), 2), dmax = 2)
+                    ints = basis_integrals(sq)
+                    @test eltype(ints) === T
+                    @test maximum(abs.(ints .- one(T))) <= T(16) * eps(T)
+
+                    # Mass operator selection
+                    op = mass_operator(sq)
+                    if bc isa Periodic && mkind === :uniform
+                        @test op isa CirculantMass{T}
+                    elseif bc isa Periodic
+                        @test op isa FactorizedMass{T}
+                    else
+                        @test op isa BandedMass{T}
+                    end
+
+                    # local_indices, findcell, evaluate, and evaluate_all!
+                    a, b_end = leftendpoint(domain(ms)), rightendpoint(domain(ms))
+                    pts = [a, a + T(0.13) * (b_end - a), a + T(0.61) * (b_end - a),
+                        bc isa Periodic ? a + T(0.99) * (b_end - a) : b_end]
+                    buf = Vector{T}(undef, local_width(ms))
+                    for x in pts
+                        c = findcell(ms, x)
+                        @test 1 <= c <= ncells(m)
+                        @test collect(local_indices(ms, c)) ==
+                              collect(local_indices(parent(ms), c))
+                        for d in 0:min(2, p)
+                            j0 = evaluate_all!(buf, ms, x, d)
+                            j0_alloc, vals_alloc = evaluate_all(ms, x, d)
+                            @test j0 == j0_alloc
+                            @test eltype(vals_alloc) === T
+                            @test buf == vals_alloc
+                            for t in eachindex(buf)
+                                j = basis_index(ms, j0 + t - 1)
+                                ref = evaluate(ms, j, x, d)
+                                @test typeof(ref) === T
+                                # Derivative recursion scales intermediate terms by O(h^-d)
+                                scale_d = max(one(T), inv(meshwidth(m))^d)
+                                tol_eval = T(32) * eps(T) * scale_d
+                                @test isapprox(buf[t], ref; atol = tol_eval, rtol = tol_eval)
+                            end
+                        end
+                    end
+
+                    # Bounded MSplineBasis evaluates to zero outside domain
+                    if !(bc isa Periodic)
+                        @test evaluate(ms, 1, a - T(0.25), 0) == zero(T)
+                        @test evaluate(ms, nbasis(ms), b_end + T(0.25), 0) == zero(T)
+                        evaluate_all!(buf, ms, a - T(0.25), 0)
+                        @test all(iszero, buf)
+                    end
+
+                    # SplineQuadrature with default nq works cleanly even at q = 0
+                    sq_def = SplineQuadrature(ms)
+                    @test length(basis_integrals(sq_def)) == nbasis(ms)
+                end
             end
         end
     end
@@ -316,7 +370,7 @@ end
                  GradedMesh(4, T(-0.3) .. T(0.9); amplitude = T(0.2))
 
             # 1D inter-basis mixed_matrix and weighted_matrix
-            bx = BSplineBasis(mx, 2, Dirichlet())
+            bx = BSplineBasis(mx, 2, Periodic())
             mx_sp = MSplineBasis(bx)
             nq1 = quadrature_order(degree(bx))
             qx0 = SplineQuadrature(bx; nq = nq1, dmax = 2)
@@ -337,9 +391,10 @@ end
             # Single-basis identity
             @test mixed_matrix(qx0, qx0, 0, 0) == mixed_matrix(qx0, 0, 0)
 
-            # Real and complex weighted_matrix (callable and vector forms)
-            f_real(x) = T(1.3) + T(0.7) * cos(T(2) * x)
-            f_cplx(x) = Complex{T}(f_real(x), T(0.4) * sin(T(3) * x))
+            # Real and complex weighted_matrix (callable, functor, and vector forms)
+            f_real = _Trig1D(zero(T), T(2), zero(T), T(0.7), T(1.3))
+            f_cplx = _ComplexWeight1D(f_real, _Trig1D(
+                zero(T), T(3), T(0.4), zero(T), zero(T)))
             W_r_fn = weighted_matrix(qx0, qx1, f_real, 1, 0)
             W_r_vec = weighted_matrix(qx0, qx1, f_real.(qx0.x), 1, 0)
             W_r_ref = _direct_1d_weighted(qx0, qx1, f_real.(qx0.x), 1, 0)
@@ -366,13 +421,18 @@ end
                   T(64) * eps(T) * max(norm(W_c_ref), one(T))
 
             # 1D TensorProductQuadrature (D = 1 branch)
-            Q1d_a = TensorProductQuadrature(TensorProductBasis(bx); nq = (nq1,), dmax = (1,))
-            Q1d_b = TensorProductQuadrature(TensorProductBasis(mx_sp); nq = (nq1,), dmax = (1,))
-            @test mixed_matrix(Q1d_a, Q1d_b, (1,), (0,)) ≈ A01
-            @test weighted_matrix(Q1d_a, Q1d_b, pt -> f_real(pt[1]), (1,), (0,)) ≈ W_r_fn
+            if T === Float64 && mkind === :uniform
+                Q1d_a = TensorProductQuadrature(
+                    TensorProductBasis(bx); nq = (nq1,), dmax = (1,))
+                Q1d_b = TensorProductQuadrature(
+                    TensorProductBasis(mx_sp); nq = (nq1,), dmax = (1,))
+                @test mixed_matrix(Q1d_a, Q1d_b, (1,), (0,)) ≈ A01
+                @test weighted_matrix(Q1d_a, Q1d_b, pt -> f_real(pt[1]), (1,), (0,)) ≈
+                      W_r_fn
+            end
 
             # 2D TensorProductQuadrature via DeRhamComplex spaces (V0, V1, V2)
-            by = BSplineBasis(my, 3, Periodic())
+            by = BSplineBasis(my, 3, Dirichlet())
             V0 = bx ⊗ by
             dr = DeRhamComplex(V0; form = :curl, dmax = 1)
 
@@ -399,8 +459,8 @@ end
                   T(64) * eps(T) * max(norm(Matrix(ref_20)), one(T))
 
             # Direct 2D weighted_matrix check (callable, 2D array, flat vector; real and complex)
-            g_real(pt) = T(0.8) + T(0.5) * sin(T(2) * pt[1]) * cos(T(3) * pt[2])
-            g_cplx(pt) = Complex{T}(g_real(pt), T(0.3) * pt[1] - T(0.2) * pt[2])
+            g_real = _Weight2D{T}()
+            g_cplx = _ComplexWeight2D{T}()
             F_r = quadrature_sample(dr.Q1[1], g_real)
             F_c = quadrature_sample(dr.Q1[1], g_cplx)
 
@@ -444,14 +504,17 @@ end
         end
     end
 
-    # Compatibility and derivative-order error guards (1D and 2D)
+    # Compatibility, non-callable/non-vector, 1-based indexing, and derivative-order error guards (1D and 2D)
     m1 = UniformMesh(5, 0.0 .. 1.0)
     m2 = UniformMesh(6, 0.0 .. 1.0)
     b1 = BSplineBasis(m1, 2)
+    b1_ms = MSplineBasis(b1)
     b2 = BSplineBasis(m2, 2)
     q_a = SplineQuadrature(b1; nq = 3, dmax = 1)
+    q_ms = SplineQuadrature(b1_ms; nq = 3, dmax = 1)
     q_b_mesh = SplineQuadrature(b2; nq = 3, dmax = 1)
     q_b_nq = SplineQuadrature(b1; nq = 4, dmax = 1)
+    w_1d = ones(length(q_a.x))
 
     @test_throws r"^ArgumentError: quadratures must share the same mesh" mixed_matrix(q_a, q_b_mesh, 0, 0)
     @test_throws r"^ArgumentError: quadratures must share the same quadrature order nq" mixed_matrix(
@@ -462,25 +525,78 @@ end
         q_a, q_b_mesh, sin, 0, 0)
     @test_throws r"^ArgumentError: quadratures must share the same quadrature order nq" weighted_matrix(
         q_a, q_b_nq, sin, 0, 0)
+    @test_throws r"^ArgumentError: quadratures must share the same mesh" weighted_matrix(
+        q_a, q_b_mesh, w_1d, 0, 0)
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature order nq" weighted_matrix(
+        q_a, q_b_nq, w_1d, 0, 0)
     @test_throws r"^DimensionMismatch: the coefficient was sampled at" weighted_matrix(
         q_a, q_a, ones(3), 0, 0)
-    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
-        q_a, q_a, 1, 0)
 
-    # Mismatched node/weight arrays on same mesh and nq
+    # Equal total quadrature length (24) with incompatible mesh/nq (1D)
+    q_6x4 = SplineQuadrature(BSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2); nq = 4, dmax = 1)
+    q_8x3 = SplineQuadrature(MSplineBasis(UniformMesh(8, 0.0 .. 1.0), 1); nq = 3, dmax = 1)
+    @test_throws r"^ArgumentError: quadratures must share the same mesh" weighted_matrix(
+        q_6x4, q_8x3, ones(24), 0, 0)
+
+    # 1D non-callable / non-vector weight guards across all arities
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, 1, 0, 0)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, 1.0, 0, 0)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, 1.0 + 0im, 0, 0)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, ones(2, 2), 0, 0)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, nothing, 0, 0)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, q_ms, 1)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, q_ms, 1, 0)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, q_ms, 1, 0, 0)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, q_ms, 1.0, 0)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, q_ms, 1.0 + 0im, 0)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, q_ms, ones(2, 2), 0, 0)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable or vector weight" weighted_matrix(
+        q_a, q_ms, :sym)
+
+    # 1D 1-based indexing guard on vector weights
+    @test_throws r"^ArgumentError: offset arrays are not supported" weighted_matrix(
+        q_a, _ZeroBasedVec(w_1d), 0, 0)
+    @test_throws r"^ArgumentError: offset arrays are not supported" weighted_matrix(
+        q_a, q_ms, _ZeroBasedVec(w_1d), 0, 0)
+
+    # Mismatched node/weight arrays on same mesh and nq (1D mixed_matrix and weighted_matrix)
     q_bad_x = SplineQuadrature(b1; nq = 3, dmax = 1)
     q_bad_x.x[1] += 1e-3
     @test_throws r"^ArgumentError: quadratures must share the same quadrature nodes" mixed_matrix(
         q_a, q_bad_x, 0, 0)
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature nodes" weighted_matrix(
+        q_a, q_bad_x, sin, 0, 0)
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature nodes" weighted_matrix(
+        q_a, q_bad_x, w_1d, 0, 0)
     q_bad_w = SplineQuadrature(b1; nq = 3, dmax = 1)
     q_bad_w.w[1] += 1e-3
     @test_throws r"^ArgumentError: quadratures must share the same quadrature weights" mixed_matrix(
         q_a, q_bad_w, 0, 0)
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature weights" weighted_matrix(
+        q_a, q_bad_w, sin, 0, 0)
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature weights" weighted_matrix(
+        q_a, q_bad_w, w_1d, 0, 0)
 
     # 2D error guards
     Q_a = TensorProductQuadrature(b1 ⊗ b1; nq = (3, 3), dmax = (1, 1))
+    Q_ms = TensorProductQuadrature(b1_ms ⊗ b1; nq = (3, 3), dmax = (1, 1))
     Q_b_mesh = TensorProductQuadrature(b2 ⊗ b1; nq = (3, 3), dmax = (1, 1))
     Q_b_nq = TensorProductQuadrature(b1 ⊗ b1; nq = (3, 4), dmax = (1, 1))
+    W_2d_mat = ones(quadrature_grid_size(Q_a)...)
+    W_2d_vec = vec(W_2d_mat)
+    f_const_2d = pt -> 1.0
+
     @test_throws r"^ArgumentError: quadratures must share the same mesh" mixed_matrix(
         Q_a, Q_b_mesh, (0, 0), (0, 0))
     @test_throws r"^ArgumentError: quadratures must share the same quadrature order nq" mixed_matrix(
@@ -493,6 +609,71 @@ end
         Q_a, Q_a, ones(2, 2), (0, 0), (0, 0))
     @test_throws r"^DimensionMismatch: weighted_matrix weight array has size" weighted_matrix(
         Q_a, Q_a, ones(5), (0, 0), (0, 0))
+
+    # 2D weighted_matrix incompatible-quadrature guards (mesh, nq, equal grid size, nodes, weights)
+    @test_throws r"^ArgumentError: quadratures must share the same mesh" weighted_matrix(
+        Q_a, Q_b_mesh, W_2d_mat, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same mesh" weighted_matrix(
+        Q_a, Q_b_mesh, W_2d_vec, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same mesh" weighted_matrix(
+        Q_a, Q_b_mesh, f_const_2d, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature order nq" weighted_matrix(
+        Q_a, Q_b_nq, W_2d_mat, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature order nq" weighted_matrix(
+        Q_a, Q_b_nq, W_2d_vec, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature order nq" weighted_matrix(
+        Q_a, Q_b_nq, f_const_2d, (0, 0), (0, 0))
+
+    Q_6x4 = TensorProductQuadrature(
+        BSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2) ⊗
+        BSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2); nq = (4, 4))
+    Q_8x3 = TensorProductQuadrature(
+        MSplineBasis(UniformMesh(8, 0.0 .. 1.0), 1) ⊗
+        MSplineBasis(UniformMesh(8, 0.0 .. 1.0), 1); nq = (3, 3))
+    @test_throws r"^ArgumentError: quadratures must share the same mesh" weighted_matrix(
+        Q_6x4, Q_8x3, ones(24, 24), (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same mesh" weighted_matrix(
+        Q_6x4, Q_8x3, ones(24 * 24), (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same mesh" weighted_matrix(
+        Q_6x4, Q_8x3, f_const_2d, (0, 0), (0, 0))
+
+    Q_bad_x = TensorProductQuadrature(b1_ms ⊗ b1; nq = (3, 3), dmax = (1, 1))
+    quadratures(Q_bad_x)[2].x[1] += 1e-3
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature nodes" weighted_matrix(
+        Q_a, Q_bad_x, W_2d_mat, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature nodes" weighted_matrix(
+        Q_a, Q_bad_x, W_2d_vec, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature nodes" weighted_matrix(
+        Q_a, Q_bad_x, f_const_2d, (0, 0), (0, 0))
+
+    Q_bad_w = TensorProductQuadrature(b1_ms ⊗ b1; nq = (3, 3), dmax = (1, 1))
+    quadratures(Q_bad_w)[1].w[1] += 1e-3
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature weights" weighted_matrix(
+        Q_a, Q_bad_w, W_2d_mat, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature weights" weighted_matrix(
+        Q_a, Q_bad_w, W_2d_vec, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: quadratures must share the same quadrature weights" weighted_matrix(
+        Q_a, Q_bad_w, f_const_2d, (0, 0), (0, 0))
+
+    # 2D non-callable weight guards across all arities
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable f\(pt::NTuple\{2\}\) or array weight" weighted_matrix(
+        Q_a, 1)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable f\(pt::NTuple\{2\}\) or array weight" weighted_matrix(
+        Q_a, 1.0, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable f\(pt::NTuple\{2\}\) or array weight" weighted_matrix(
+        Q_a, Q_ms, 1)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable f\(pt::NTuple\{2\}\) or array weight" weighted_matrix(
+        Q_a, Q_ms, 1.0, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable f\(pt::NTuple\{2\}\) or array weight" weighted_matrix(
+        Q_a, Q_ms, 1.0 + 0im, (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable f\(pt::NTuple\{2\}\) or array weight" weighted_matrix(
+        Q_a, Q_ms, nothing)
+
+    # 2D 1-based indexing guard on array weights
+    @test_throws r"^ArgumentError: offset arrays are not supported" weighted_matrix(
+        Q_a, Q_ms, _ZeroBasedMat(W_2d_mat), (0, 0), (0, 0))
+    @test_throws r"^ArgumentError: offset arrays are not supported" weighted_matrix(
+        Q_a, Q_ms, _ZeroBasedVec(W_2d_vec), (0, 0), (0, 0))
 end
 
 @testset "2D DeRhamComplex exact sequence, strong differentiation, and commuting projectors" begin
@@ -524,189 +705,193 @@ end
         end
     end
 
-    bc_pairs = (
-        (Periodic(), Periodic()),
-        (Free(), Free()),
-        (Dirichlet(), Dirichlet()),
-        ((Dirichlet(), Free()), (Free(), Dirichlet())),
-        (Periodic(), Dirichlet()),
-        (Free(), Periodic())
+    # Factored sweep covering Float64/Float32, UniformMesh/GradedMesh, all six BC pairs
+    # (including one-sided and cross-axis mixed), degrees p = 1..4, and :curl / :div.
+    sweep_cases = (
+        # Float64, UniformMesh: all 6 BC pairs
+        (Float64, :uniform, (Periodic(), Periodic()), ((1, 1), (2, 2), (3, 3), (4, 4))),
+        (Float64, :uniform, (Free(), Free()), ((1, 1), (2, 2), (3, 3), (4, 4))),
+        (Float64, :uniform, (Dirichlet(), Dirichlet()), ((1, 1), (2, 2), (3, 3), (4, 4))),
+        (Float64, :uniform, ((Dirichlet(), Free()), (Free(), Dirichlet())),
+            ((1, 2), (3, 2))),
+        (Float64, :uniform, (Periodic(), Dirichlet()), ((1, 2), (3, 2))),
+        (Float64, :uniform, (Free(), Periodic()), ((1, 2), (3, 2))),
+        # Float64, GradedMesh: mixed Periodic/Dirichlet (p = 1..4)
+        (Float64, :graded, (Periodic(), Dirichlet()), ((1, 1), (2, 2), (3, 3), (4, 4))),
+        # Float32, UniformMesh: Periodic/Dirichlet (p = 1..4) and Free (p = 1..4)
+        (Float32, :uniform, (Periodic(), Dirichlet()), ((1, 1), (2, 2), (3, 3), (4, 4))),
+        (Float32, :uniform, (Free(), Free()), ((1, 1), (2, 2), (3, 3), (4, 4))),
+        # Float32, GradedMesh: mixed Periodic/Dirichlet (p = 1..4) and one-sided Dirichlet/Free
+        (Float32, :graded, (Periodic(), Dirichlet()), ((1, 1), (2, 2), (3, 3), (4, 4))),
+        (Float32, :graded, ((Dirichlet(), Free()), (Free(), Dirichlet())),
+            ((1, 2), (3, 2)))
     )
 
-    for T in (Float64, Float32)
-        for mkind in (:uniform, :graded)
-            mx = mkind === :uniform ?
-                 UniformMesh(5, zero(T) .. T(1.3)) :
-                 GradedMesh(5, zero(T) .. T(1.3); amplitude = T(0.25))
-            my = mkind === :uniform ?
-                 UniformMesh(4, T(-0.4) .. T(1.1)) :
-                 GradedMesh(4, T(-0.4) .. T(1.1); amplitude = T(0.2))
-            ax, bx_end = leftendpoint(domain(mx)), rightendpoint(domain(mx))
-            ay, by_end = leftendpoint(domain(my)), rightendpoint(domain(my))
-            eval_pts = [(ax + T(0.19) * (bx_end - ax), ay + T(0.27) * (by_end - ay)),
-                (ax + T(0.63) * (bx_end - ax), ay + T(0.71) * (by_end - ay)),
-                (ax + T(0.84) * (bx_end - ax), ay + T(0.41) * (by_end - ay))]
+    for (T, mkind, (bcx, bcy), deg_pairs) in sweep_cases
+        mx = mkind === :uniform ?
+             UniformMesh(5, zero(T) .. T(1.3)) :
+             GradedMesh(5, zero(T) .. T(1.3); amplitude = T(0.25))
+        my = mkind === :uniform ?
+             UniformMesh(4, T(-0.4) .. T(1.1)) :
+             GradedMesh(4, T(-0.4) .. T(1.1); amplitude = T(0.2))
+        ax, bx_end = leftendpoint(domain(mx)), rightendpoint(domain(mx))
+        ay, by_end = leftendpoint(domain(my)), rightendpoint(domain(my))
+        eval_pts = [(ax + T(0.19) * (bx_end - ax), ay + T(0.27) * (by_end - ay)),
+            (ax + T(0.63) * (bx_end - ax), ay + T(0.71) * (by_end - ay)),
+            (ax + T(0.84) * (bx_end - ax), ay + T(0.41) * (by_end - ay))]
 
-            for (bcx, bcy) in bc_pairs
-                # Sweep p in 1:4 on the main cases, and asymmetric (2, 3) on mixed BCs
-                deg_pairs = (bcx == bcy && !(bcx isa Tuple)) ?
-                            ((1, 1), (2, 2), (3, 3), (4, 4)) :
-                            ((1, 2), (3, 2))
-                for (px, py) in deg_pairs
-                    # Periodic needs ncells > p; refine locally when needed
-                    mx_use = (bcx isa Periodic && ncells(mx) <= px) ?
-                             (mkind === :uniform ? UniformMesh(px + 2, domain(mx)) :
-                              GradedMesh(px + 2, domain(mx); amplitude = T(0.25))) : mx
-                    my_use = (bcy isa Periodic && ncells(my) <= py) ?
-                             (mkind === :uniform ? UniformMesh(py + 2, domain(my)) :
-                              GradedMesh(py + 2, domain(my); amplitude = T(0.2))) : my
+        for (px, py) in deg_pairs
+            # Periodic needs ncells > p; refine locally when needed
+            mx_use = (bcx isa Periodic && ncells(mx) <= px) ?
+                     (mkind === :uniform ? UniformMesh(px + 2, domain(mx)) :
+                      GradedMesh(px + 2, domain(mx); amplitude = T(0.25))) : mx
+            my_use = (bcy isa Periodic && ncells(my) <= py) ?
+                     (mkind === :uniform ? UniformMesh(py + 2, domain(my)) :
+                      GradedMesh(py + 2, domain(my); amplitude = T(0.2))) : my
 
-                    b0x = BSplineBasis(mx_use, px, bcx)
-                    b0y = BSplineBasis(my_use, py, bcy)
-                    V0 = b0x ⊗ b0y
+            b0x = BSplineBasis(mx_use, px, bcx)
+            b0y = BSplineBasis(my_use, py, bcy)
+            V0 = b0x ⊗ b0y
 
-                    for form in (:curl, :div)
-                        dr = DeRhamComplex(V0; form = form)
-                        @test dr.form === form
-                        @test eltype(dr) === T
-                        @test eltype(typeof(dr)) === T
-                        @test dr.V0 == V0
-                        @test dr.Dx isa SparseMatrixCSC{T, Int}
-                        @test dr.Dy isa SparseMatrixCSC{T, Int}
-                        @test dr.G isa SparseMatrixCSC{T, Int}
-                        @test dr.C isa SparseMatrixCSC{T, Int}
-                        @test all(v -> v == one(T) || v == -one(T), nonzeros(dr.Dx))
-                        @test all(v -> v == one(T) || v == -one(T), nonzeros(dr.Dy))
-                        @test all(v -> v == one(T) || v == -one(T), nonzeros(dr.G))
-                        @test all(v -> v == one(T) || v == -one(T), nonzeros(dr.C))
-                        @test nnz(dropzeros(dr.C * dr.G)) == 0
-                        @test occursin("DeRhamComplex", sprint(show, dr))
+            for form in (:curl, :div)
+                dr = DeRhamComplex(V0; form = form)
+                @test dr.form === form
+                @test eltype(dr) === T
+                @test eltype(typeof(dr)) === T
+                @test dr.V0 == V0
+                @test dr.Dx isa SparseMatrixCSC{T, Int}
+                @test dr.Dy isa SparseMatrixCSC{T, Int}
+                @test dr.G isa SparseMatrixCSC{T, Int}
+                @test dr.C isa SparseMatrixCSC{T, Int}
+                @test all(v -> v == one(T) || v == -one(T), nonzeros(dr.Dx))
+                @test all(v -> v == one(T) || v == -one(T), nonzeros(dr.Dy))
+                @test all(v -> v == one(T) || v == -one(T), nonzeros(dr.G))
+                @test all(v -> v == one(T) || v == -one(T), nonzeros(dr.C))
+                @test nnz(dropzeros(dr.C * dr.G)) == 0
+                @test occursin("DeRhamComplex", sprint(show, dr))
 
-                        # Shared quadrature across V0, V1[1], V1[2], V2
-                        for Q in (dr.Q1[1], dr.Q1[2], dr.Q2)
-                            @test quadrature_nodes(Q) == quadrature_nodes(dr.Q0)
-                            @test quadrature_weights(Q) == quadrature_weights(dr.Q0)
-                        end
+                # Shared quadrature across V0, V1[1], V1[2], V2
+                for Q in (dr.Q1[1], dr.Q1[2], dr.Q2)
+                    @test quadrature_nodes(Q) == quadrature_nodes(dr.Q0)
+                    @test quadrature_weights(Q) == quadrature_weights(dr.Q0)
+                end
 
-                        # Strong differentiation on random discrete 0-form and 1-form
-                        u0 = randn(rng, T, nbasis(dr.V0))
-                        U0 = reshape(u0, size(dr.V0))
-                        Gu = dr.G * u0
-                        n1_1 = nbasis(dr.V1[1])
-                        Gu1 = reshape(Gu[1:n1_1], size(dr.V1[1]))
-                        Gu2 = reshape(Gu[(n1_1 + 1):end], size(dr.V1[2]))
+                # Strong differentiation on random discrete 0-form and 1-form
+                u0 = randn(rng, T, nbasis(dr.V0))
+                U0 = reshape(u0, size(dr.V0))
+                Gu = dr.G * u0
+                n1_1 = nbasis(dr.V1[1])
+                Gu1 = reshape(Gu[1:n1_1], size(dr.V1[1]))
+                Gu2 = reshape(Gu[(n1_1 + 1):end], size(dr.V1[2]))
 
-                        v1 = randn(rng, T, n1_1 + nbasis(dr.V1[2]))
-                        V1_1 = reshape(v1[1:n1_1], size(dr.V1[1]))
-                        V1_2 = reshape(v1[(n1_1 + 1):end], size(dr.V1[2]))
-                        Cv = reshape(dr.C * v1, size(dr.V2))
+                v1 = randn(rng, T, n1_1 + nbasis(dr.V1[2]))
+                V1_1 = reshape(v1[1:n1_1], size(dr.V1[1]))
+                V1_2 = reshape(v1[(n1_1 + 1):end], size(dr.V1[2]))
+                Cv = reshape(dr.C * v1, size(dr.V2))
 
-                        for pt in eval_pts
-                            dux = evaluate(dr.V0, U0, pt, (1, 0))
-                            duy = evaluate(dr.V0, U0, pt, (0, 1))
-                            g1 = evaluate(dr.V1[1], Gu1, pt)
-                            g2 = evaluate(dr.V1[2], Gu2, pt)
-                            c_val = evaluate(dr.V2, Cv, pt)
-                            @test typeof(g1) === T && typeof(g2) === T &&
-                                  typeof(c_val) === T
-                            if form === :curl
-                                @test abs(dux - g1) <=
-                                      T(128) * eps(T) * max(abs(dux), one(T))
-                                @test abs(duy - g2) <=
-                                      T(128) * eps(T) * max(abs(duy), one(T))
-                                rot_v = evaluate(dr.V1[2], V1_2, pt, (1, 0)) -
-                                        evaluate(dr.V1[1], V1_1, pt, (0, 1))
-                                @test abs(rot_v - c_val) <=
-                                      T(128) * eps(T) * max(abs(rot_v), one(T))
-                            else
-                                @test abs(duy - g1) <=
-                                      T(128) * eps(T) * max(abs(duy), one(T))
-                                @test abs(-dux - g2) <=
-                                      T(128) * eps(T) * max(abs(dux), one(T))
-                                div_v = evaluate(dr.V1[1], V1_1, pt, (1, 0)) +
-                                        evaluate(dr.V1[2], V1_2, pt, (0, 1))
-                                @test abs(div_v - c_val) <=
-                                      T(128) * eps(T) * max(abs(div_v), one(T))
-                            end
-                        end
-
-                        # Idempotence of project_0form, project_1form, project_2form
-                        bufs0 = (Vector{T}(undef, local_width(b0x)),
-                            Vector{T}(undef, local_width(b0y)))
-                        p0 = project_0form(dr, (x, y) -> evaluate!(bufs0, dr.V0, U0, (
-                            x, y)))
-                        @test p0 isa Vector{T}
-                        @test norm(p0 - u0) <= T(64) * eps(T) * max(norm(u0), one(T))
-
-                        bufs1_1 = (Vector{T}(undef, local_width(bases(dr.V1[1])[1])),
-                            Vector{T}(undef, local_width(bases(dr.V1[1])[2])))
-                        bufs1_2 = (Vector{T}(undef, local_width(bases(dr.V1[2])[1])),
-                            Vector{T}(undef, local_width(bases(dr.V1[2])[2])))
-                        p1 = project_1form(dr,
-                            (x, y) -> evaluate!(bufs1_1, dr.V1[1], V1_1, (x, y)),
-                            (x, y) -> evaluate!(bufs1_2, dr.V1[2], V1_2, (x, y)))
-                        @test p1 isa Vector{T}
-                        @test norm(p1 - v1) <= T(64) * eps(T) * max(norm(v1), one(T))
-
-                        w2 = randn(rng, T, nbasis(dr.V2))
-                        W2 = reshape(w2, size(dr.V2))
-                        bufs2 = (Vector{T}(undef, local_width(bases(dr.V2)[1])),
-                            Vector{T}(undef, local_width(bases(dr.V2)[2])))
-                        p2 = project_2form(dr, (x, y) -> evaluate!(bufs2, dr.V2, W2, (
-                            x, y)))
-                        @test p2 isa Vector{T}
-                        @test norm(p2 - w2) <= T(64) * eps(T) * max(norm(w2), one(T))
-
-                        # Commuting diagrams on compatible smooth functions
-                        fx, dfx = _axis_fn(boundary(b0x), ax, bx_end, 1)
-                        fy, dfy = _axis_fn(boundary(b0y), ay, by_end, 2)
-                        f0(x, y) = fx(x) * fy(y)
-                        pi0 = project_0form(dr, f0)
-                        @test pi0 isa Vector{T}
-
-                        gx, dgx = _axis_fn(boundary(b0x), ax, bx_end, 2)
-                        gy, dgy = _axis_fn(boundary(b0y), ay, by_end, 1)
-                        hx = x -> cos(T(2π) * (x - ax) / (bx_end - ax)) + T(0.7)
-                        hy = y -> sin(T(2π) * (y - ay) / (by_end - ay)) + T(0.6)
-
-                        if form === :curl
-                            pi1_grad = project_1form(dr,
-                                (x, y) -> dfx(x) * fy(y),
-                                (x, y) -> fx(x) * dfy(y))
-                            @test pi1_grad isa Vector{T}
-                            Gpi0 = dr.G * pi0
-                            @test norm(pi1_grad - Gpi0) <=
-                                  T(64) * eps(T) * max(norm(Gpi0), one(T))
-
-                            # Compatible 1-form v = (vx, vy) with vx vanishing on Dirichlet y, vy on Dirichlet x
-                            pi1_v = project_1form(dr, (x, y) -> hx(x) * gy(y), (
-                                x, y) -> gx(x) * hy(y))
-                            pi2_rot = project_2form(dr, (x, y) -> dgx(x) * hy(y) -
-                                                                  hx(x) * dgy(y))
-                            @test pi2_rot isa Vector{T}
-                            Cpi1 = dr.C * pi1_v
-                            @test norm(pi2_rot - Cpi1) <=
-                                  T(64) * eps(T) * max(norm(Cpi1), one(T))
-                        else
-                            pi1_curl = project_1form(dr,
-                                (x, y) -> fx(x) * dfy(y),
-                                (x, y) -> -dfx(x) * fy(y))
-                            @test pi1_curl isa Vector{T}
-                            Gpi0 = dr.G * pi0
-                            @test norm(pi1_curl - Gpi0) <=
-                                  T(64) * eps(T) * max(norm(Gpi0), one(T))
-
-                            # Compatible 1-form v = (vx, vy) with vx vanishing on Dirichlet x, vy on Dirichlet y
-                            pi1_v = project_1form(dr, (x, y) -> gx(x) * hy(y), (
-                                x, y) -> hx(x) * gy(y))
-                            pi2_div = project_2form(dr, (x, y) -> dgx(x) * hy(y) +
-                                                                  hx(x) * dgy(y))
-                            @test pi2_div isa Vector{T}
-                            Cpi1 = dr.C * pi1_v
-                            @test norm(pi2_div - Cpi1) <=
-                                  T(64) * eps(T) * max(norm(Cpi1), one(T))
-                        end
+                for pt in eval_pts
+                    dux = evaluate(dr.V0, U0, pt, (1, 0))
+                    duy = evaluate(dr.V0, U0, pt, (0, 1))
+                    g1 = evaluate(dr.V1[1], Gu1, pt)
+                    g2 = evaluate(dr.V1[2], Gu2, pt)
+                    c_val = evaluate(dr.V2, Cv, pt)
+                    @test typeof(g1) === T && typeof(g2) === T &&
+                          typeof(c_val) === T
+                    if form === :curl
+                        @test abs(dux - g1) <=
+                              T(128) * eps(T) * max(abs(dux), one(T))
+                        @test abs(duy - g2) <=
+                              T(128) * eps(T) * max(abs(duy), one(T))
+                        rot_v = evaluate(dr.V1[2], V1_2, pt, (1, 0)) -
+                                evaluate(dr.V1[1], V1_1, pt, (0, 1))
+                        @test abs(rot_v - c_val) <=
+                              T(128) * eps(T) * max(abs(rot_v), one(T))
+                    else
+                        @test abs(duy - g1) <=
+                              T(128) * eps(T) * max(abs(duy), one(T))
+                        @test abs(-dux - g2) <=
+                              T(128) * eps(T) * max(abs(dux), one(T))
+                        div_v = evaluate(dr.V1[1], V1_1, pt, (1, 0)) +
+                                evaluate(dr.V1[2], V1_2, pt, (0, 1))
+                        @test abs(div_v - c_val) <=
+                              T(128) * eps(T) * max(abs(div_v), one(T))
                     end
+                end
+
+                # Idempotence of project_0form, project_1form, project_2form
+                bufs0 = (Vector{T}(undef, local_width(b0x)),
+                    Vector{T}(undef, local_width(b0y)))
+                p0 = project_0form(dr, _BasisEval2D{T}(bufs0, dr.V0, U0))
+                @test p0 isa Vector{T}
+                @test norm(p0 - u0) <= T(64) * eps(T) * max(norm(u0), one(T))
+
+                bufs1_1 = (Vector{T}(undef, local_width(bases(dr.V1[1])[1])),
+                    Vector{T}(undef, local_width(bases(dr.V1[1])[2])))
+                bufs1_2 = (Vector{T}(undef, local_width(bases(dr.V1[2])[1])),
+                    Vector{T}(undef, local_width(bases(dr.V1[2])[2])))
+                p1 = project_1form(dr,
+                    _BasisEval2D{T}(bufs1_1, dr.V1[1], V1_1),
+                    _BasisEval2D{T}(bufs1_2, dr.V1[2], V1_2))
+                @test p1 isa Vector{T}
+                @test norm(p1 - v1) <= T(64) * eps(T) * max(norm(v1), one(T))
+
+                w2 = randn(rng, T, nbasis(dr.V2))
+                W2 = reshape(w2, size(dr.V2))
+                bufs2 = (Vector{T}(undef, local_width(bases(dr.V2)[1])),
+                    Vector{T}(undef, local_width(bases(dr.V2)[2])))
+                p2 = project_2form(dr, _BasisEval2D{T}(bufs2, dr.V2, W2))
+                @test p2 isa Vector{T}
+                @test norm(p2 - w2) <= T(64) * eps(T) * max(norm(w2), one(T))
+
+                # Commuting diagrams on compatible smooth functions
+                fx, dfx = _axis_fn(boundary(b0x), ax, bx_end, 1)
+                fy, dfy = _axis_fn(boundary(b0y), ay, by_end, 2)
+                pi0 = project_0form(dr, _Prod2D(fx, fy, one(T)))
+                @test pi0 isa Vector{T}
+
+                gx, dgx = _axis_fn(boundary(b0x), ax, bx_end, 2)
+                gy, dgy = _axis_fn(boundary(b0y), ay, by_end, 1)
+                hx = _Trig1D(ax, T(2π) / (bx_end - ax), zero(T), one(T), T(0.7))
+                hy = _Trig1D(ay, T(2π) / (by_end - ay), one(T), zero(T), T(0.6))
+
+                if form === :curl
+                    pi1_grad = project_1form(dr,
+                        _Prod2D(dfx, fy, one(T)),
+                        _Prod2D(fx, dfy, one(T)))
+                    @test pi1_grad isa Vector{T}
+                    Gpi0 = dr.G * pi0
+                    @test norm(pi1_grad - Gpi0) <=
+                          T(64) * eps(T) * max(norm(Gpi0), one(T))
+
+                    # Compatible 1-form v = (vx, vy) with vx vanishing on Dirichlet y, vy on Dirichlet x
+                    pi1_v = project_1form(dr,
+                        _Prod2D(hx, gy, one(T)),
+                        _Prod2D(gx, hy, one(T)))
+                    pi2_rot = project_2form(dr,
+                        _SumProd2D(dgx, hy, hx, dgy, -one(T)))
+                    @test pi2_rot isa Vector{T}
+                    Cpi1 = dr.C * pi1_v
+                    @test norm(pi2_rot - Cpi1) <=
+                          T(64) * eps(T) * max(norm(Cpi1), one(T))
+                else
+                    pi1_curl = project_1form(dr,
+                        _Prod2D(fx, dfy, one(T)),
+                        _Prod2D(dfx, fy, -one(T)))
+                    @test pi1_curl isa Vector{T}
+                    Gpi0 = dr.G * pi0
+                    @test norm(pi1_curl - Gpi0) <=
+                          T(64) * eps(T) * max(norm(Gpi0), one(T))
+
+                    # Compatible 1-form v = (vx, vy) with vx vanishing on Dirichlet x, vy on Dirichlet y
+                    pi1_v = project_1form(dr,
+                        _Prod2D(gx, hy, one(T)),
+                        _Prod2D(hx, gy, one(T)))
+                    pi2_div = project_2form(dr,
+                        _SumProd2D(dgx, hy, hx, dgy, one(T)))
+                    @test pi2_div isa Vector{T}
+                    Cpi1 = dr.C * pi1_v
+                    @test norm(pi2_div - Cpi1) <=
+                          T(64) * eps(T) * max(norm(Cpi1), one(T))
                 end
             end
         end

@@ -298,13 +298,22 @@ M1, M2 = map(mass_matrix, mass_factors(opp))
 maximum(abs, Matrix(opp) - kron(Matrix(M2), Matrix(M1)))
 ```
 
-## What is not provided
+## Mixed and weighted matrices
 
-A matrix ``\int_\Omega f \, D^a\Phi_I \, D^b\Phi_J`` with a **non-separable** ``f`` does not
-factorise, and there is no `weighted_matrix` for a tensor-product quadrature. Building one
-means forming the Kronecker product of the one-dimensional tabulations explicitly and paying
-the storage — at ``64^2`` cubic cells that is some 26 MB per derivative multi-index. The
-pieces are exposed if you need it:
+[`mixed_matrix`](@ref) and [`weighted_matrix`](@ref) assemble sparse ``D``-dimensional
+matrices on a single [`TensorProductQuadrature`](@ref) or across two quadratures that share
+the same per-axis meshes, quadrature orders, nodes, and weights:
+
+```julia
+mixed_matrix(Q, a, b)                 mixed_matrix(Q1, Q2, a, b)
+weighted_matrix(Q, f[, a, b])         weighted_matrix(Q1, Q2, f[, a, b])
+```
+
+Pure derivative matrices factorise as `kron(A_D, …, A_1)`. A matrix
+``\int_\Omega f \, D^a\Phi_I \, D^b\Phi_J`` with a **non-separable** ``f`` does not
+factorise, so [`weighted_matrix`](@ref) forms the Kronecker product of the one-dimensional
+tabulations explicitly and pays the storage — at ``64^2`` cubic cells that is some 26 MB per
+derivative multi-index. The underlying one-dimensional tables are also exposed:
 
 ```@example utp
 Φ1, Φ2 = basis_values(quadratures(Q)[1], 0), basis_values(quadratures(Q)[2], 0)

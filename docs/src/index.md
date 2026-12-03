@@ -17,12 +17,13 @@ is discretising a differential equation and then solving with the result.
 
 | | |
 |:--|:--|
-| **Bases** | clamped ([`BSplineBasis`](@ref)), periodic ([`PeriodicBSplineBasis`](@ref)), and recombined ([`RecombinedBSplineBasis`](@ref)) — of any degree ``p \ge 0`` |
+| **Bases** | clamped ([`BSplineBasis`](@ref)), periodic ([`PeriodicBSplineBasis`](@ref)), recombined ([`RecombinedBSplineBasis`](@ref)), and Curry–Schoenberg derivative ([`MSplineBasis`](@ref)) — of any degree ``p \ge 0``, under [`AbstractSplineBasis`](@ref) |
 | **Meshes** | [`UniformMesh`](@ref), [`GradedMesh`](@ref), [`RandomMesh`](@ref), [`GeneralMesh`](@ref) |
 | **Boundary conditions** | [`Free`](@ref), [`Dirichlet`](@ref), [`Neumann`](@ref), [`Natural`](@ref), [`Robin`](@ref), and the general [`Constraint`](@ref) — per end, plus [`Periodic`](@ref) for the whole basis |
 | **Assembly** | [`SplineQuadrature`](@ref) and, from it, [`mass_matrix`](@ref), [`stiffness_matrix`](@ref), [`derivative_matrix`](@ref), [`mixed_matrix`](@ref), [`weighted_matrix`](@ref), [`basis_integrals`](@ref) |
 | **Mass solves** | [`CirculantMass`](@ref) (FFT), [`BandedMass`](@ref) (banded Cholesky), [`FactorizedMass`](@ref) (sparse Cholesky), [`KroneckerMass`](@ref) (factored, ``D``-dimensional) |
 | **Tensor products** | [`TensorProductBasis`](@ref) and [`TensorProductQuadrature`](@ref) in any number of dimensions, with degree, mesh, domain and boundary condition **per axis** |
+| **De Rham complex** | [`DeRhamComplex`](@ref) (2D `H(curl)` and rotated `H(div)`) with sparse incidence matrices and commuting Greville projectors [`project_0form`](@ref), [`project_1form`](@ref), [`project_2form`](@ref) |
 | **Functions** | [`Spline`](@ref), [`SplineDerivative`](@ref), [`l2_projection`](@ref) |
 | **Particle path** | [`findcell`](@ref) and [`evaluate_all!`](@ref), allocation-free, for depositing onto the basis |
 
@@ -88,9 +89,11 @@ MassOperator          ───▶  mass_solve!,  op \ x
 ```
 
 The mesh is geometry alone and carries no boundary condition; the boundary condition decides
-which of the three bases the one constructor [`BSplineBasis`](@ref)`(mesh, p, bc)` returns;
+which of the three primal bases the one constructor [`BSplineBasis`](@ref)`(mesh, p, bc)`
+returns (with [`MSplineBasis`](@ref) giving the matching Curry–Schoenberg derivative basis);
 the basis decides which representation the mass matrix takes. A tensor product is the same
-picture with a tuple in each box.
+picture with a tuple in each box, and [`DeRhamComplex`](@ref) pairs the primal and derivative
+tensor-product spaces with exact incidence matrices and commuting projectors.
 
 ## Where to go next
 

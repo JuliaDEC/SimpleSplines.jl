@@ -115,7 +115,7 @@ if isdefined(JET, :JET_AVAILABLE) ? JET.JET_AVAILABLE : JET.JET_LOADABLE
     @test isempty(JET.get_reports(JET.report_opt(ldiv!,
         (Matrix{Float64}, typeof(dr_jet.Q1[1].mass), Matrix{Float64});
         target_modules = (SimpleSplines,))))
-    @test isempty(JET.get_reports(JET.report_opt(SimpleSplines._solve_2d_kron,
+    @test isempty(JET.get_reports(JET.report_opt(SimpleSplines._solve_2d_kron!,
         (typeof(dr_jet.I0x_lu), typeof(dr_jet.I0y_lu), Matrix{Float64});
         target_modules = (SimpleSplines,))))
     @test isempty(JET.get_reports(JET.report_opt(project_0form,

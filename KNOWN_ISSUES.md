@@ -86,3 +86,17 @@
   uniform mesh, and with it `==`, `hash` and the circulant path.
 - **kind:** defect
 - **found:** 2026-11-20; older than `72a3e17`
+
+### K12 · `MSplineBasis` unit-integral error grows above `16 * eps(T)` on strongly graded `GeneralMesh`
+
+- **location:** `src/bspline.jl:1198`
+- **evidence:** on `m = GeneralMesh(T[0, 1e-4, 0.2, 0.999, 1])`, the Curry–Schoenberg weight
+  `T(q + 1) / (kv[m + q + 1] - kv[m])` and the Cox-de Boor recursion over the narrow boundary
+  cell `[0.999, 1]` amplify rounding by `O(1 / h_min)`. Measuring
+  `maximum(abs.(basis_integrals(SplineQuadrature(MSplineBasis(BSplineBasis(m, p)); nq = max(quadrature_order(p - 1), 2))) .- one(T)))`
+  gives `9.19e-14` (`414 * eps(Float64)`) at `p = 3` and `1.32e-13` (`594 * eps(Float64)`) at
+  `p = 4` in `Float64`, and `2.41e-5` (`202 * eps(Float32)`) at `p = 3` and `1.52e-5`
+  (`127.5 * eps(Float32)`) at `p = 4` in `Float32`, whereas `UniformMesh` and `GradedMesh` stay
+  within `16 * eps(T)`.
+- **kind:** found late
+- **found:** 2026-12-03

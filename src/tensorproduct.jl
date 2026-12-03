@@ -1015,6 +1015,7 @@ function mixed_matrix(q::TensorProductQuadrature{T, D},
 end
 
 function _normalize_weight(q::TensorProductQuadrature{T, D}, f::AbstractArray) where {T, D}
+    Base.require_one_based_indexing(f)
     qsize = quadrature_grid_size(q)
     if ndims(f) == D && size(f) == qsize
         return vec(f)
@@ -1025,6 +1026,16 @@ function _normalize_weight(q::TensorProductQuadrature{T, D}, f::AbstractArray) w
             "weighted_matrix weight array has size $(size(f)), expected $(qsize) or " *
             "a vector of length $(prod(qsize))"))
     end
+end
+
+function _check_callable_weight(::TensorProductQuadrature{T, D}, f) where {T, D}
+    pt = ntuple(_ -> zero(T), D)
+    if f isa Number || !applicable(f, pt)
+        throw(ArgumentError(
+            "weighted_matrix expects a callable f(pt::NTuple{$D}) or array weight, " *
+            "got $(typeof(f))"))
+    end
+    return nothing
 end
 
 @doc raw"""
@@ -1057,6 +1068,7 @@ end
 function weighted_matrix(q1::TensorProductQuadrature{T, D},
         q2::TensorProductQuadrature{T, D}, f,
         a::NTuple{D, Integer}, b::NTuple{D, Integer}) where {T, D}
+    _check_callable_weight(q1, f)
     q1 === q2 || _check_compatible_quadratures(q1, q2)
     return weighted_matrix(q1, q2, quadrature_sample(q1, f), a, b)
 end

@@ -350,6 +350,14 @@ assemblies being circulant, so a check run only there confirms it for the wrong 
 """
 derivative_matrix(q::SplineQuadrature) = mixed_matrix(q, 0, 1)
 
+function _check_callable_weight(q::SplineQuadrature{T}, f) where {T}
+    if f isa Number || f isa AbstractArray || !applicable(f, zero(T))
+        throw(ArgumentError(
+            "weighted_matrix expects a callable or vector weight f, got $(typeof(f))"))
+    end
+    return nothing
+end
+
 @doc raw"""
     weighted_matrix(q::SplineQuadrature, f, a, b)
     weighted_matrix(q1::SplineQuadrature, q2::SplineQuadrature, f, a = 0, b = 0)
@@ -376,9 +384,13 @@ julia> size(A)
 (16, 16)
 ```
 """
-weighted_matrix(q::SplineQuadrature, f, a::Integer, b::Integer) = weighted_matrix(q, f.(q.x), a, b)
+function weighted_matrix(q::SplineQuadrature, f, a::Integer, b::Integer)
+    _check_callable_weight(q, f)
+    return weighted_matrix(q, f.(q.x), a, b)
+end
 
 function weighted_matrix(q::SplineQuadrature, f::AbstractVector, a::Integer, b::Integer)
+    Base.require_one_based_indexing(f)
     length(f) == length(q.x) || throw(DimensionMismatch(
         "the coefficient was sampled at $(length(f)) points but the quadrature has " *
         "$(length(q.x))"))
@@ -392,6 +404,7 @@ end
 function weighted_matrix(q1::SplineQuadrature{T}, q2::SplineQuadrature{T},
         f::AbstractVector, a::Integer = 0, b::Integer = 0) where {T}
     q1 === q2 || _check_compatible_quadratures(q1, q2)
+    Base.require_one_based_indexing(f)
     length(f) == length(q1.x) || throw(DimensionMismatch(
         "the coefficient was sampled at $(length(f)) points but the quadrature has " *
         "$(length(q1.x))"))
@@ -400,14 +413,16 @@ end
 
 function weighted_matrix(q1::SplineQuadrature{T}, q2::SplineQuadrature{T},
         f, a::Integer = 0, b::Integer = 0) where {T}
+    _check_callable_weight(q1, f)
     q1 === q2 || _check_compatible_quadratures(q1, q2)
     return weighted_matrix(q1, q2, f.(q1.x), a, b)
 end
 
-function weighted_matrix(::SplineQuadrature{T}, ::SplineQuadrature{T},
+# Disambiguate `(q1::SplineQuadrature{T}, q2::SplineQuadrature{T}, f::Integer, a::Integer)`
+# against `weighted_matrix(q::SplineQuadrature, f, a::Integer, b::Integer)`.
+function weighted_matrix(q1::SplineQuadrature{T}, ::SplineQuadrature{T},
         f::Integer, ::Integer) where {T}
-    throw(ArgumentError(
-        "weighted_matrix expects a callable or vector weight f, got $(typeof(f))"))
+    _check_callable_weight(q1, f)
 end
 
 @doc raw"""
