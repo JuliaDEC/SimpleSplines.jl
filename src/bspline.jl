@@ -109,25 +109,37 @@ function _bspline(kv::AbstractVector{T}, k::Int, p::Int, x::S, d::Int,
     return out
 end
 
+"""
+    AbstractSplineBasis{T}
+
+Common abstract supertype of all spline bases in `SimpleSplines` with scalar type `T`:
+one-dimensional [`AbstractBSplineBasis`](@ref), multi-dimensional
+[`TensorProductBasis`](@ref), and two-dimensional [`PolarSplineBasis`](@ref).
+"""
+abstract type AbstractSplineBasis{T} end
+
+Base.broadcastable(b::AbstractSplineBasis) = Ref(b)
+
 @doc raw"""
-    AbstractBSplineBasis{T} <: Basis{T}
+    AbstractBSplineBasis{T} <: AbstractSplineBasis{T}
 
 A B-spline basis of some degree on a [`Mesh`](@ref), closed at the ends according to a
 [`BoundaryCondition`](@ref).
 
-Three concrete types implement it, and which one a construction produces is decided by the
-boundary condition rather than chosen by name — see [`BSplineBasis`](@ref):
+Four concrete types implement it:
 
   - [`BSplineBasis`](@ref) — the clamped basis, ``N = n + p``, no constraint at either end.
   - [`PeriodicBSplineBasis`](@ref) — the basis on the torus, ``N = n``.
   - [`RecombinedBSplineBasis`](@ref) — a clamped basis with one homogeneous constraint per
     constrained end, ``N = n + p - \#\text{constraints}``.
+  - [`MSplineBasis`](@ref) — the Curry–Schoenberg derivative B-spline basis with unit
+    integral per basis function.
 
-All three answer [`nbasis`](@ref), [`degree`](@ref), [`order`](@ref), [`nodes`](@ref),
+All four answer [`nbasis`](@ref), [`degree`](@ref), [`order`](@ref), [`nodes`](@ref),
 [`evaluate`](@ref), [`evaluate_all`](@ref), `getindex` and `axes`, so the assembly in
 [`SplineQuadrature`](@ref) is written once against this interface.
 """
-abstract type AbstractBSplineBasis{T} <: Basis{T} end
+abstract type AbstractBSplineBasis{T} <: AbstractSplineBasis{T} end
 
 """
     mesh(b::AbstractBSplineBasis)
@@ -195,6 +207,17 @@ Base.eltype(::AbstractBSplineBasis{T}) where {T} = T
 Base.eltype(::Type{<:AbstractBSplineBasis{T}}) where {T} = T
 Base.eachindex(b::AbstractBSplineBasis) = Base.OneTo(nbasis(b))
 Base.axes(b::AbstractBSplineBasis) = (Inclusion(domain(b)), eachindex(b))
+function Base.axes(b::AbstractBSplineBasis, d::Integer)
+    d < 1 && throw(BoundsError(axes(b), d))
+    d == 1 && return Inclusion(domain(b))
+    d == 2 && return eachindex(b)
+    return Base.OneTo(1)
+end
+Base.size(b::AbstractBSplineBasis) = map(length, axes(b))
+Base.size(b::AbstractBSplineBasis, d::Integer) = length(axes(b, d))
+Base.length(b::AbstractBSplineBasis) = prod(size(b))
+Base.ndims(::AbstractBSplineBasis) = 2
+Base.ndims(::Type{<:AbstractBSplineBasis}) = 2
 """
     grid(b::AbstractBSplineBasis)
 
@@ -1097,6 +1120,7 @@ end
 ## Derivative
 ## ---------------------------------------------------------------------------------------
 
+Base.:*(D::Derivative, b::AbstractBSplineBasis) = Mul(D, b)
 @simplify *(D::Derivative, b::AbstractBSplineBasis) = Mul(D, b)
 
 """
@@ -1128,7 +1152,150 @@ Base.adjoint(b::AbstractBSplineBasis) = Derivative(axes(b, 1)) * b
 
 The [`BSplineDerivative`](@ref) of a [`PeriodicBSplineBasis`](@ref) specifically.
 
-A compatibility alias. Dispatch on [`BSplineDerivative`](@ref) instead, which covers all three
-bases.
+A compatibility alias. Dispatch on [`BSplineDerivative`](@ref) instead, which covers all
+B-spline bases.
 """
 const PeriodicBSplineDerivative = QMul2{<:Derivative, <:PeriodicBSplineBasis}
+
+## ---------------------------------------------------------------------------------------
+## The Curry-Schoenberg M-spline basis
+## ---------------------------------------------------------------------------------------
+
+@doc raw"""
+    MSplineBasis(b0::AbstractBSplineBasis)
+    MSplineBasis(mesh::Mesh, q::Integer[, bc = Free()])
+
+The Curry–Schoenberg derivative B-spline (M-spline) basis of degree ``q \ge 0`` on `mesh`,
+defined by rescaling each degree-``q`` B-spline ``N_m^q`` to unit integral:
+
+```math
+M_m^q(x) = w_m \, N_m^q(x), \qquad w_m = \frac{q + 1}{t_{m+q+1} - t_m},
+\qquad \int_a^b M_m^q(x)\,dx = 1.
+```
+
+Constructed from a primal basis `b0` of degree ``p \ge 1`` with boundary condition in
+`{Periodic(), Free(), Dirichlet()}` (including one-sided `(Dirichlet(), Free())` and
+`(Free(), Dirichlet())`), `MSplineBasis(b0)` produces the degree ``q = p - 1`` derivative
+space (periodic for periodic `b0`, unconstrained clamped otherwise). Constructed directly
+from `(mesh, q[, bc])`, `bc` must be `Periodic()` or `Free()` (default `(Free(), Free())`).
+
+```jldoctest
+julia> b0 = BSplineBasis(UniformMesh(8, 0 .. 1), 3);
+
+julia> ms = MSplineBasis(b0);
+
+julia> degree(ms), nbasis(ms)
+(2, 10)
+
+julia> all(isapprox.(basis_integrals(SplineQuadrature(ms)), 1.0; atol = 1e-14))
+true
+```
+"""
+struct MSplineBasis{T, PT <: AbstractBSplineBasis{T}} <: AbstractBSplineBasis{T}
+    parent::PT
+    weights::Vector{T}
+
+    function MSplineBasis{
+            T, PT}(parent::PT) where {
+            T, PT <: Union{BSplineBasis{T}, PeriodicBSplineBasis{T}}}
+        q = degree(parent)
+        N = nbasis(parent)
+        kv = knotvector(parent)
+        w = Vector{T}(undef, N)
+        if parent isa PeriodicBSplineBasis
+            off = parent.offset
+            for m in 1:N
+                w[m] = T(q + 1) / (kv[off + m + q + 1] - kv[off + m])
+            end
+        else
+            for m in 1:N
+                w[m] = T(q + 1) / (kv[m + q + 1] - kv[m])
+            end
+        end
+        new{T, PT}(parent, w)
+    end
+end
+
+function MSplineBasis(::MSplineBasis)
+    throw(ArgumentError(
+        "MSplineBasis cannot be constructed from another MSplineBasis; pass a primal " *
+        "B-spline basis or (mesh, q[, bc])"))
+end
+
+function MSplineBasis(b0::AbstractBSplineBasis)
+    p = degree(b0)
+    p ≥ 1 || throw(ArgumentError(
+        "MSplineBasis(b0) requires primal basis degree p ≥ 1, got p = $(p)"))
+    bc = boundary(b0)
+    if bc isa Periodic
+        p_basis = PeriodicBSplineBasis(mesh(b0), p - 1)
+    elseif bc isa Tuple{BoundaryCondition, BoundaryCondition} &&
+           (bc[1] isa Free || bc[1] isa Dirichlet) &&
+           (bc[2] isa Free || bc[2] isa Dirichlet)
+        p_basis = BSplineBasis(mesh(b0), p - 1)
+    else
+        throw(ArgumentError(
+            "MSplineBasis(b0) supports only Periodic(), Free(), and Dirichlet() " *
+            "boundary conditions, got $(bc)"))
+    end
+    return MSplineBasis{eltype(p_basis), typeof(p_basis)}(p_basis)
+end
+
+function MSplineBasis(m::Mesh, q::Integer, bc = Free())
+    q ≥ 0 || throw(ArgumentError(
+        "the degree of an M-spline basis must be non-negative, got q = $(q)"))
+    bcs = boundary_conditions(bc)
+    if bcs isa Periodic
+        p_basis = PeriodicBSplineBasis(m, q)
+    elseif bcs == (Free(), Free())
+        p_basis = BSplineBasis(m, q)
+    else
+        throw(ArgumentError(
+            "MSplineBasis(mesh, q, bc) supports only Periodic() or Free() boundary " *
+            "conditions, got $(bc)"))
+    end
+    return MSplineBasis{eltype(p_basis), typeof(p_basis)}(p_basis)
+end
+
+Base.parent(b::MSplineBasis) = b.parent
+mesh(b::MSplineBasis) = mesh(b.parent)
+knotvector(b::MSplineBasis) = knotvector(b.parent)
+breakpoints(b::MSplineBasis) = breakpoints(b.parent)
+degree(b::MSplineBasis) = degree(b.parent)
+nbasis(b::MSplineBasis) = nbasis(b.parent)
+boundary(b::MSplineBasis) = boundary(b.parent)
+nodes(b::MSplineBasis) = nodes(b.parent)
+basis_index(b::MSplineBasis, j::Integer) = basis_index(b.parent, j)
+findcell(b::MSplineBasis, x::Number) = findcell(b.parent, x)
+polynomial_reproduction(b::MSplineBasis) = polynomial_reproduction(b.parent)
+
+function evaluate(b::MSplineBasis{T}, j::Integer, x::Number, d::Integer = 0) where {T}
+    @boundscheck (1 ≤ j ≤ nbasis(b)) || throw(BoundsError(b, j))
+    v = b.weights[j] * evaluate(b.parent, j, x, d)
+    return convert(_resulttype(T, typeof(x)), v)
+end
+
+function evaluate_all!(values::AbstractVector{R}, b::MSplineBasis, x::Number,
+        d::Integer = 0) where {R}
+    j₀ = evaluate_all!(values, b.parent, x, d)
+    w = b.weights
+    @inbounds for t in eachindex(values)
+        j = basis_index(b.parent, j₀ + t - 1)
+        values[t] = convert(R, values[t] * w[j])
+    end
+    return j₀
+end
+
+function Base.show(io::IO, b::MSplineBasis{T}) where {T}
+    print(io, "MSplineBasis{", T, "}(p=", degree(b), ", n=", ncells(b), ", ",
+        boundary(b), ")")
+end
+
+Base.:(==)(b1::MSplineBasis, b2::MSplineBasis) = (b1.parent == b2.parent)
+function Base.isequal(b1::MSplineBasis{T1}, b2::MSplineBasis{T2}) where {T1, T2}
+    T1 == T2 && isequal(b1.parent, b2.parent)
+end
+Base.hash(b::MSplineBasis, h::UInt) = hash(b.parent, hash(:MSplineBasis, h))
+function Base.isapprox(b1::MSplineBasis, b2::MSplineBasis; kwargs...)
+    isapprox(b1.parent, b2.parent; kwargs...)
+end

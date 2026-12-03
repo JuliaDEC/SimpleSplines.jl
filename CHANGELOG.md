@@ -5,6 +5,28 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### New Features
+
+- Common `AbstractSplineBasis{T}` supertype above `AbstractBSplineBasis{T}`,
+  `TensorProductBasis{T, D}`, and `PolarSplineBasis{T}`, with scalar broadcasting
+  (`Base.broadcastable(b::AbstractSplineBasis) = Ref(b)`) and preserved `Basis` export and
+  `b'` derivative syntax.
+- `MSplineBasis{T, PT}` for Curry–Schoenberg unit-integral derivative B-splines of degree
+  `q ≥ 0` on clamped and periodic meshes, with `quadrature_order(0) == 1`, `local_indices`,
+  and `mass_operator` dispatch to `CirculantMass`, `FactorizedMass`, or `BandedMass`.
+- Inter-basis 1D (`SplineQuadrature`) and multi-dimensional (`TensorProductQuadrature`)
+  `mixed_matrix` and `weighted_matrix` for quadrature pairs sharing mesh, quadrature order,
+  nodes, and weights, supporting real and complex weights.
+- Two-dimensional compatible B-spline `DeRhamComplex` (`form = :curl` and rotated
+  `form = :div`) for per-axis `Periodic()`, `Free()`, and `Dirichlet()` boundary conditions
+  (including one-sided combinations), providing exact sparse incidence matrices (`Dx`, `Dy`,
+  `G`, `C` with `C * G == 0`), shared-quadrature `TensorProductQuadrature` and
+  `KroneckerMass` operators across all four spaces, and factored Greville commuting
+  projectors `project_0form`, `project_1form`, and `project_2form` in both `Float64` and
+  `Float32`.
+
 ## [0.5.0] — 2026-11-20
 
 ### Breaking Changes

@@ -197,7 +197,7 @@ the rim, and only there. The ``C^0`` and ``C^1`` properties at the pole are unto
 no function the triangle is built from has changed. [`polynomial_reproduction`](@ref) of the
 radial axis says which of the two regimes a basis is in.
 """
-struct PolarSplineBasis{T, PT <: TensorProductBasis{T, 2}}
+struct PolarSplineBasis{T, PT <: TensorProductBasis{T, 2}} <: AbstractSplineBasis{T}
     parent::PT
     λ::Matrix{T}
     R::SparseMatrixCSC{T, Int}

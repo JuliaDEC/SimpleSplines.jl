@@ -1,4 +1,5 @@
 using JET
+using LinearAlgebra
 using SimpleSplines
 using Test
 
@@ -94,6 +95,37 @@ if isdefined(JET, :JET_AVAILABLE) ? JET.JET_AVAILABLE : JET.JET_LOADABLE
         target_modules = (SimpleSplines,))))
     @test isempty(JET.get_reports(JET.report_opt(l2_projection!,
         (Matrix{Float64}, typeof(qw), Matrix{Float64}, typeof(workw));
+        target_modules = (SimpleSplines,))))
+
+    # test/derham.jl: MSplineBasis evaluation, KroneckerMass ldiv!, and DeRhamComplex projection helpers
+    ms_free = MSplineBasis(m8, 2)
+    ms_per = MSplineBasis(m8, 2, Periodic())
+    @test isempty(JET.get_reports(JET.report_opt(evaluate_all!,
+        (Vector{Float64}, typeof(ms_free), Float64, Int);
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(evaluate_all!,
+        (Vector{Float64}, typeof(ms_per), Float64, Int);
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(evaluate,
+        (typeof(ms_free), Int, Float64, Int);
+        target_modules = (SimpleSplines,))))
+
+    V0_dr = BSplineBasis(m8, 2, Periodic()) ⊗ BSplineBasis(m8, 2, Dirichlet())
+    dr_jet = DeRhamComplex(V0_dr; form = :curl)
+    @test isempty(JET.get_reports(JET.report_opt(ldiv!,
+        (Matrix{Float64}, typeof(dr_jet.Q1[1].mass), Matrix{Float64});
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(SimpleSplines._solve_2d_kron,
+        (typeof(dr_jet.I0x_lu), typeof(dr_jet.I0y_lu), Matrix{Float64});
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(project_0form,
+        (typeof(dr_jet), typeof((x, y) -> x + y));
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(project_1form,
+        (typeof(dr_jet), typeof((x, y) -> x), typeof((x, y) -> y));
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(project_2form,
+        (typeof(dr_jet), typeof((x, y) -> x * y));
         target_modules = (SimpleSplines,))))
 else
     @test_skip "JET does not work on this Julia version"  # aviatesk/JET.jl#681

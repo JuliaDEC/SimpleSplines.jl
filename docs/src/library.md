@@ -57,10 +57,12 @@ nconstraints
 ## Bases
 
 ```@docs
+AbstractSplineBasis
 AbstractBSplineBasis
 BSplineBasis
 PeriodicBSplineBasis
 RecombinedBSplineBasis
+MSplineBasis
 recombination_matrix
 ```
 
@@ -164,4 +166,13 @@ Spline
 SplineDerivative
 coefficients
 derivative
+```
+
+## De Rham complex
+
+```@docs
+DeRhamComplex
+project_0form
+project_1form
+project_2form
 ```

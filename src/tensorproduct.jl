@@ -58,7 +58,7 @@ See also [`TensorProductQuadrature`](@ref) for the assembly, [`evaluate_all!`](@
 local evaluation a particle loop needs, and [`polynomial_reproduction`](@ref), which is the
 minimum over the axes.
 """
-struct TensorProductBasis{T, D, BS <: Tuple}
+struct TensorProductBasis{T, D, BS <: Tuple} <: AbstractSplineBasis{T}
     bases::BS
 
     function TensorProductBasis(bases::AbstractBSplineBasis...)
@@ -973,4 +973,106 @@ function _check_coefficients(q::TensorProductQuadrature, û::AbstractArray)
     size(û) == size(q.basis) || throw(DimensionMismatch(
         "the coefficient array is $(size(û)) but the basis is $(size(q.basis))"))
     return nothing
+end
+
+## ---------------------------------------------------------------------------------------
+## Multi-dimensional mixed and weighted matrices
+## ---------------------------------------------------------------------------------------
+
+function _check_compatible_quadratures(q1::TensorProductQuadrature{T, D},
+        q2::TensorProductQuadrature{T, D}) where {T, D}
+    for k in 1:D
+        _check_compatible_quadratures(q1.quadratures[k], q2.quadratures[k])
+    end
+    return nothing
+end
+
+@doc raw"""
+    mixed_matrix(q::TensorProductQuadrature, a = ntuple(_ -> 0, D), b = ntuple(_ -> 0, D))
+    mixed_matrix(q1::TensorProductQuadrature, q2::TensorProductQuadrature,
+                 a = ntuple(_ -> 0, D), b = ntuple(_ -> 0, D))
+
+The sparse matrix ``\int_\Omega D^a \Phi^{(1)}_I \, D^b \Phi^{(2)}_J \, dx`` in column-major
+Kronecker order `kron(A_D, …, A_1)`, where `a` and `b` are per-axis derivative-order tuples.
+
+When two quadratures `q1` and `q2` are given, every axis must share the same mesh,
+quadrature order `nq`, nodes, and weights.
+"""
+function mixed_matrix(q1::TensorProductQuadrature{T, D},
+        q2::TensorProductQuadrature{T, D},
+        a::NTuple{D, Integer} = ntuple(_ -> 0, D),
+        b::NTuple{D, Integer} = ntuple(_ -> 0, D)) where {T, D}
+    q1 === q2 || _check_compatible_quadratures(q1, q2)
+    As = ntuple(k -> mixed_matrix(q1.quadratures[k], q2.quadratures[k], a[k], b[k]), D)
+    Ms = reverse(As)
+    return length(Ms) == 1 ? copy(only(Ms)) : SparseMatrixCSC{T, Int}(foldl(kron, Ms))
+end
+
+function mixed_matrix(q::TensorProductQuadrature{T, D},
+        a::NTuple{D, Integer} = ntuple(_ -> 0, D),
+        b::NTuple{D, Integer} = ntuple(_ -> 0, D)) where {T, D}
+    mixed_matrix(q, q, a, b)
+end
+
+function _normalize_weight(q::TensorProductQuadrature{T, D}, f::AbstractArray) where {T, D}
+    qsize = quadrature_grid_size(q)
+    if ndims(f) == D && size(f) == qsize
+        return vec(f)
+    elseif ndims(f) == 1 && length(f) == prod(qsize)
+        return f
+    else
+        throw(DimensionMismatch(
+            "weighted_matrix weight array has size $(size(f)), expected $(qsize) or " *
+            "a vector of length $(prod(qsize))"))
+    end
+end
+
+@doc raw"""
+    weighted_matrix(q::TensorProductQuadrature, f[, a, b])
+    weighted_matrix(q1::TensorProductQuadrature, q2::TensorProductQuadrature, f[, a, b])
+
+The sparse matrix ``\int_\Omega f(x) \, D^a \Phi^{(1)}_I \, D^b \Phi^{(2)}_J \, dx`` in
+column-major Kronecker order, where `a` and `b` are per-axis derivative-order tuples
+(defaulting to zeros).
+
+`f` may be a callable `f(pt::NTuple{D})`, a `D`-dimensional array of size
+[`quadrature_grid_size`](@ref)`(q1)`, or a flat vector of length
+`prod(quadrature_grid_size(q1))`. Both real and complex weights are supported, returning
+`SparseMatrixCSC{promote_type(T, S), Int}`.
+"""
+function weighted_matrix(q1::TensorProductQuadrature{T, D},
+        q2::TensorProductQuadrature{T, D}, f::AbstractArray,
+        a::NTuple{D, Integer}, b::NTuple{D, Integer}) where {T, D}
+    q1 === q2 || _check_compatible_quadratures(q1, q2)
+    fvec = _normalize_weight(q1, f)
+    Φ1s = reverse(ntuple(k -> basis_values(q1.quadratures[k], a[k]), D))
+    Φ2s = reverse(ntuple(k -> basis_values(q2.quadratures[k], b[k]), D))
+    ws = reverse(quadrature_weights(q1))
+    Φ1 = length(Φ1s) == 1 ? only(Φ1s) : foldl(kron, Φ1s)
+    Φ2 = length(Φ2s) == 1 ? only(Φ2s) : foldl(kron, Φ2s)
+    w = length(ws) == 1 ? only(ws) : foldl(kron, ws)
+    return Φ1 * Diagonal(fvec .* w) * transpose(Φ2)
+end
+
+function weighted_matrix(q1::TensorProductQuadrature{T, D},
+        q2::TensorProductQuadrature{T, D}, f,
+        a::NTuple{D, Integer}, b::NTuple{D, Integer}) where {T, D}
+    q1 === q2 || _check_compatible_quadratures(q1, q2)
+    return weighted_matrix(q1, q2, quadrature_sample(q1, f), a, b)
+end
+
+function weighted_matrix(q1::TensorProductQuadrature{T, D},
+        q2::TensorProductQuadrature{T, D}, f) where {T, D}
+    z = ntuple(_ -> 0, D)
+    return weighted_matrix(q1, q2, f, z, z)
+end
+
+function weighted_matrix(q::TensorProductQuadrature{T, D}, f,
+        a::NTuple{D, Integer}, b::NTuple{D, Integer}) where {T, D}
+    return weighted_matrix(q, q, f, a, b)
+end
+
+function weighted_matrix(q::TensorProductQuadrature{T, D}, f) where {T, D}
+    z = ntuple(_ -> 0, D)
+    return weighted_matrix(q, q, f, z, z)
 end

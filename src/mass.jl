@@ -580,6 +580,10 @@ function mass_operator(M::AbstractMatrix, b::PeriodicBSplineBasis; kernel = :rej
     FactorizedMass(M; kernel)
 end
 
+function mass_operator(M::AbstractMatrix, b::MSplineBasis; kernel = :reject)
+    mass_operator(M, parent(b); kernel)
+end
+
 @doc raw"""
     mass_operator(c::AbstractVector, b::PeriodicBSplineBasis; kernel = :reject)
 
