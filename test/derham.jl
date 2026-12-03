@@ -10,6 +10,7 @@ end
 Base.size(v::_ZeroBasedVec) = size(v.data)
 Base.axes(v::_ZeroBasedVec) = (0:(length(v.data) - 1),)
 Base.getindex(v::_ZeroBasedVec, i::Int) = v.data[i + 1]
+Base.setindex!(v::_ZeroBasedVec, val, i::Int) = (v.data[i + 1] = val)
 
 struct _ZeroBasedMat{T} <: AbstractMatrix{T}
     data::Matrix{T}
@@ -313,6 +314,20 @@ end
             @test _alloc_control(buf) > 0
             @test _eval_all_allocs(buf, ms_a, 0.37, 0) == 0
             @test _eval_all_allocs(buf, ms_a, 0.37, 1) == 0
+        end
+    end
+
+    # Offset-array guard on MSplineBasis evaluate_all!
+    for T in (Float64, Float32)
+        m_off = UniformMesh(6, zero(T) .. one(T))
+        for ms_off in (MSplineBasis(m_off, 2), MSplineBasis(m_off, 2, Periodic()))
+            sentinel = T(7.5)
+            buf0 = _ZeroBasedVec(fill(sentinel, local_width(ms_off)))
+            for (x, d) in ((T(-0.25), 0), (T(0.25), degree(ms_off) + 1), (T(0.25), 0))
+                @test_throws r"^ArgumentError: offset arrays are not supported" evaluate_all!(
+                    buf0, ms_off, x, d)
+                @test all(==(sentinel), buf0.data)
+            end
         end
     end
 

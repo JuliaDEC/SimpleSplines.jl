@@ -1277,6 +1277,7 @@ end
 
 function evaluate_all!(values::AbstractVector{R}, b::MSplineBasis, x::Number,
         d::Integer = 0) where {R}
+    Base.require_one_based_indexing(values)
     j₀ = evaluate_all!(values, b.parent, x, d)
     w = b.weights
     @inbounds for t in eachindex(values)
