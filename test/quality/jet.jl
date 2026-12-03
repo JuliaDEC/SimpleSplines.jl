@@ -109,6 +109,21 @@ if isdefined(JET, :JET_AVAILABLE) ? JET.JET_AVAILABLE : JET.JET_LOADABLE
     @test isempty(JET.get_reports(JET.report_opt(evaluate,
         (typeof(ms_free), Int, Float64, Int);
         target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(evaluate,
+        (typeof(ms_free), Int, Float32, Int);
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(evaluate,
+        (typeof(ms_per), Int, Float64, Int);
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(evaluate,
+        (typeof(ms_per), Int, Float32, Int);
+        target_modules = (SimpleSplines,))))
+    ms_gr = MSplineBasis(GradedMesh(8, 0.0 .. 1.0), 2, Periodic())
+    op_ms_proj = mass_operator(
+        stiffness_matrix(SplineQuadrature(ms_gr)), ms_gr; kernel = :project)
+    @test isempty(JET.get_reports(JET.report_opt(mass_solve!,
+        (Vector{Float64}, typeof(op_ms_proj), Vector{Float64});
+        target_modules = (SimpleSplines,))))
 
     V0_dr = BSplineBasis(m8, 2, Periodic()) ⊗ BSplineBasis(m8, 2, Dirichlet())
     dr_jet = DeRhamComplex(V0_dr; form = :curl)

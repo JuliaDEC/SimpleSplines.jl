@@ -10,7 +10,8 @@ is the smallest `nq` with ``2 n_q - 1 \ge 3p - 1``. For ``p = 0`` it returns `1`
 piecewise-constant bases (such as degree-0 [`MSplineBasis`](@ref)) assemble cleanly. Degree
 ``3p-1`` is what the *consistency* of a Galerkin discretisation of a quadratic nonlinearity
 needs — an identity such as ``\int 6 u_h u_{h,x} \phi_i = -3 \int u_h^2 \phi_i'`` pairs
-three basis functions and one derivative. The mass matrix alone would need only ``2p-1``.
+three basis functions and one derivative. Exact Gauß-Legendre assembly of the mass matrix
+alone requires degree ``2p``, which uses ``p + 1`` points per cell.
 
 What this rule is *not* needed for is antisymmetry. A bracket assembled in explicitly
 skew-symmetrised form is antisymmetric to the last bit at any `nq` and on any mesh; it is
@@ -431,8 +432,10 @@ end
 The vector ``\int_\Omega \phi_i \, dx``.
 
 This is the gradient of the total mass ``C_0 = \int_\Omega u \, dx`` with respect to the
-degrees of freedom, and it equals ``\mathbb{M} \mathbf{1}`` because the basis is a partition of
-unity. It spans the kernel of the first discrete bracket, which is why the mass is a
+degrees of freedom. When the constant function ``1`` lies in the span of the basis with
+coefficient vector ``c``, it equals ``\mathbb{M} c`` up to roundoff (reducing to
+``\mathbb{M} \mathbf{1}`` when the basis forms a partition of unity). For a periodic primal
+basis, it spans the kernel of the first discrete bracket, which is why the mass is a
 Casimir there.
 
 Assembled once when the [`SplineQuadrature`](@ref) is built and returned by reference, as

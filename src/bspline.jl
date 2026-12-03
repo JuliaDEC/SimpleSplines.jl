@@ -645,8 +645,8 @@ function evaluate(b::BSplineBasis{T}, j::Integer, x::Number, d::Integer = 0) whe
 end
 
 # The value of `evaluate(b, j, x, d)` in the promotion of the type of the basis and the type of
-# the point, before the result type narrows it. A recombined basis sums these, so that a buffer
-# wider than the point keeps the precision of the basis.
+# the point, before the result type narrows it. Recombined and M-spline bases combine or scale
+# these before converting once, so that precision and range of the basis are kept until the end.
 function _evaluate_promoted(b::BSplineBasis, j::Integer, x::Number, d::Integer)
     d ≥ 0 || throw(ArgumentError("the derivative order must be non-negative, got d = $(d)"))
     _bspline(b.knots, Int(j), b.p, x, Int(d), _closeat(b))
@@ -655,6 +655,11 @@ end
 function evaluate(b::PeriodicBSplineBasis{T}, j::Integer, x::Number,
         d::Integer = 0) where {T}
     @boundscheck (1 ≤ j ≤ nbasis(b)) || throw(BoundsError(b, j))
+    convert(_resulttype(T, typeof(x)), _evaluate_promoted(b, j, x, d))
+end
+
+function _evaluate_promoted(b::PeriodicBSplineBasis{T}, j::Integer, x::Number,
+        d::Integer) where {T}
     d ≥ 0 || throw(ArgumentError("the derivative order must be non-negative, got d = $(d)"))
 
     L = domainlength(b)
@@ -671,7 +676,7 @@ function evaluate(b::PeriodicBSplineBasis{T}, j::Integer, x::Number,
     for shift in (zero(L), L)
         v += _bspline(b.knots, k, b.p, x̃ + shift, Int(d), nothing)
     end
-    return convert(_resulttype(T, typeof(x)), v)
+    return v
 end
 
 function evaluate(b::AbstractBSplineBasis, j::Integer, X::AbstractVector, d::Integer = 0)
@@ -1175,9 +1180,12 @@ M_m^q(x) = w_m \, N_m^q(x), \qquad w_m = \frac{q + 1}{t_{m+q+1} - t_m},
 
 Constructed from a primal basis `b0` of degree ``p \ge 1`` with boundary condition in
 `{Periodic(), Free(), Dirichlet()}` (including one-sided `(Dirichlet(), Free())` and
-`(Free(), Dirichlet())`), `MSplineBasis(b0)` produces the degree ``q = p - 1`` derivative
-space (periodic for periodic `b0`, unconstrained clamped otherwise). Constructed directly
-from `(mesh, q[, bc])`, `bc` must be `Periodic()` or `Free()` (default `(Free(), Free())`).
+`(Free(), Dirichlet())`), `MSplineBasis(b0)` returns the degree ``q = p - 1`` M-spline
+basis (periodic for periodic `b0`, unconstrained clamped otherwise) whose span contains the
+derivatives of the primal space; for `Periodic()` or two-sided `Dirichlet()` parents, the
+derivatives of `b0` form the zero-integral subspace of this unconstrained basis. Constructed
+directly from `(mesh, q[, bc])`, `bc` must be `Periodic()` or `Free()` (default
+`(Free(), Free())`).
 
 ```jldoctest
 julia> b0 = BSplineBasis(UniformMesh(8, 0 .. 1), 3);
@@ -1271,7 +1279,7 @@ polynomial_reproduction(b::MSplineBasis) = polynomial_reproduction(b.parent)
 
 function evaluate(b::MSplineBasis{T}, j::Integer, x::Number, d::Integer = 0) where {T}
     @boundscheck (1 ≤ j ≤ nbasis(b)) || throw(BoundsError(b, j))
-    v = b.weights[j] * evaluate(b.parent, j, x, d)
+    v = b.weights[j] * _evaluate_promoted(b.parent, j, x, d)
     return convert(_resulttype(T, typeof(x)), v)
 end
 

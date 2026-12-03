@@ -399,7 +399,8 @@ Greville interpolation, returning a flat coefficient vector of length `nbasis(dr
 
 Together with [`project_1form`](@ref) and [`project_2form`](@ref), this forms a commuting
 diagram with the discrete incidence operators `dr.G` and `dr.C`:
-``\Pi^1(d_0 f) = G \, \Pi^0(f)``.
+``\Pi^1(d_0 f) = G \, \Pi^0(f)`` up to the accuracy of the histopolation quadrature
+(`nq_proj`).
 """
 function project_0form(dr::DeRhamComplex, f)
     return _project_0form(dr.xi_x, dr.xi_y, dr.I0x_lu, dr.I0y_lu, f)
@@ -413,7 +414,8 @@ tensor-product Greville interpolation and histopolation matching `dr.form`, retu
 concatenated coefficient vector of length `nbasis(dr.V1[1]) + nbasis(dr.V1[2])`.
 
 The returned vector is directly compatible with `dr.C * project_1form(dr, vx, vy)` and
-satisfies ``\Pi^2(d_1 v) = C \, \Pi^1(v)`` for compatible smooth fields.
+satisfies ``\Pi^2(d_1 v) = C \, \Pi^1(v)`` for compatible smooth fields up to the accuracy
+of the histopolation quadrature (`nq_proj`).
 """
 function project_1form(dr::DeRhamComplex, vx, vy)
     if dr.form === :curl

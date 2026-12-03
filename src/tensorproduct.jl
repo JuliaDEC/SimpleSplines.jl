@@ -1028,8 +1028,9 @@ function _normalize_weight(q::TensorProductQuadrature{T, D}, f::AbstractArray) w
     end
 end
 
-function _check_callable_weight(::TensorProductQuadrature{T, D}, f) where {T, D}
-    pt = ntuple(_ -> zero(T), D)
+function _check_callable_weight(q::TensorProductQuadrature{T, D}, f) where {T, D}
+    x = quadrature_nodes(q)
+    pt = ntuple(k -> first(x[k]), D)
     if f isa Number || !applicable(f, pt)
         throw(ArgumentError(
             "weighted_matrix expects a callable f(pt::NTuple{$D}) or array weight, " *
@@ -1046,8 +1047,8 @@ The sparse matrix ``\int_\Omega f(x) \, D^a \Phi^{(1)}_I \, D^b \Phi^{(2)}_J \, 
 column-major Kronecker order, where `a` and `b` are per-axis derivative-order tuples
 (defaulting to zeros).
 
-`f` may be a callable `f(pt::NTuple{D})`, a `D`-dimensional array of size
-[`quadrature_grid_size`](@ref)`(q1)`, or a flat vector of length
+`f` may be a callable `f(pt)` taking a `D`-tuple of per-axis coordinates, a `D`-dimensional
+array of size [`quadrature_grid_size`](@ref)`(q1)`, or a flat vector of length
 `prod(quadrature_grid_size(q1))`. Both real and complex weights are supported, returning
 `SparseMatrixCSC{promote_type(T, S), Int}`.
 """

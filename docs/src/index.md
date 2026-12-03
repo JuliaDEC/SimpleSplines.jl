@@ -23,7 +23,7 @@ is discretising a differential equation and then solving with the result.
 | **Assembly** | [`SplineQuadrature`](@ref) and, from it, [`mass_matrix`](@ref), [`stiffness_matrix`](@ref), [`derivative_matrix`](@ref), [`mixed_matrix`](@ref), [`weighted_matrix`](@ref), [`basis_integrals`](@ref) |
 | **Mass solves** | [`CirculantMass`](@ref) (FFT), [`BandedMass`](@ref) (banded Cholesky), [`FactorizedMass`](@ref) (sparse Cholesky), [`KroneckerMass`](@ref) (factored, ``D``-dimensional) |
 | **Tensor products** | [`TensorProductBasis`](@ref) and [`TensorProductQuadrature`](@ref) in any number of dimensions, with degree, mesh, domain and boundary condition **per axis** |
-| **De Rham complex** | [`DeRhamComplex`](@ref) (2D `H(curl)` and rotated `H(div)`) with sparse incidence matrices and commuting Greville projectors [`project_0form`](@ref), [`project_1form`](@ref), [`project_2form`](@ref) |
+| **De Rham complex** | [`DeRhamComplex`](@ref) (2D `H(curl)` and rotated `H(div)`) with sparse incidence matrices and Greville projectors [`project_0form`](@ref), [`project_1form`](@ref), [`project_2form`](@ref) that commute to the accuracy of the histopolation quadrature |
 | **Functions** | [`Spline`](@ref), [`SplineDerivative`](@ref), [`l2_projection`](@ref) |
 | **Particle path** | [`findcell`](@ref) and [`evaluate_all!`](@ref), allocation-free, for depositing onto the basis |
 
@@ -93,7 +93,8 @@ which of the three primal bases the one constructor [`BSplineBasis`](@ref)`(mesh
 returns (with [`MSplineBasis`](@ref) giving the matching Curry–Schoenberg derivative basis);
 the basis decides which representation the mass matrix takes. A tensor product is the same
 picture with a tuple in each box, and [`DeRhamComplex`](@ref) pairs the primal and derivative
-tensor-product spaces with exact incidence matrices and commuting projectors.
+tensor-product spaces with exact incidence matrices and Greville projectors (which commute
+to the accuracy of the histopolation quadrature).
 
 ## Where to go next
 

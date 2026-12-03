@@ -66,6 +66,10 @@ function _eval_all_allocs(buf::Vector{T}, b::MSplineBasis{T}, x::T, d::Int) wher
     evaluate_all!(buf, b, x, d)
     @allocated evaluate_all!(buf, b, x, d)
 end
+function _eval_scalar_allocs(b::MSplineBasis, j::Int, x::Number, d::Int)
+    evaluate(b, j, x, d)
+    @allocated evaluate(b, j, x, d)
+end
 _alloc_control(v::Vector{T}) where {T} = (collect(v); @allocated collect(v))
 
 struct _Trig1D{T}
@@ -296,7 +300,7 @@ end
         end
     end
 
-    # Result-type rules on MSplineBasis.evaluate
+    # Result-type rules and promoted-type scaling on MSplineBasis.evaluate
     ms64 = MSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2)
     ms32 = MSplineBasis(UniformMesh(6, 0.0f0 .. 1.0f0), 2)
     @test typeof(evaluate(ms64, 1, 0.25f0, 0)) === Float32
@@ -306,7 +310,45 @@ end
     @test_throws BoundsError(ms64, nbasis(ms64) + 1) evaluate(ms64, nbasis(ms64) + 1, 0.25, 0)
     @test_throws r"^ArgumentError: the derivative order must be non-negative" evaluate(ms64, 1, 0.25, -1)
 
-    # Zero-allocation evaluate_all! check (skipped where a run forces --check-bounds=yes)
+    # Scaling in promoted working type avoids premature Float32 underflow on tiny cells
+    ms_tiny = MSplineBasis(UniformMesh(1, 0.0 .. 2.0^-40), 2)
+    x_tiny = Float32(2.0^-120)
+    val_tiny = evaluate(ms_tiny, 3, x_tiny, 0)
+    @test typeof(val_tiny) === Float32
+    @test isapprox(val_tiny, Float32(3 * 2.0^-120); rtol = 8 * eps(Float32))
+
+    # Periodic MSplineBasis promoted scaling and mixed-precision parity
+    h_tiny = 2.0^-40
+    ms_per_tiny = MSplineBasis(UniformMesh(4, 0.0 .. 4 * h_tiny), 2, Periodic())
+    j_per_tiny = findfirst(
+        j -> begin
+            v = evaluate(ms_per_tiny, j, Float64(x_tiny), 0)
+            0 < v < 1e-30
+        end, 1:nbasis(ms_per_tiny))
+    @test j_per_tiny !== nothing
+    val_per_tiny = evaluate(ms_per_tiny, j_per_tiny, x_tiny, 0)
+    ref_per_tiny = Float32(evaluate(ms_per_tiny, j_per_tiny, Float64(x_tiny), 0))
+    @test typeof(val_per_tiny) === Float32
+    @test ref_per_tiny > 0.0f0
+    @test isapprox(val_per_tiny, ref_per_tiny; rtol = 8 * eps(Float32))
+
+    ms_per64 = MSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2, Periodic())
+    ms_per32 = MSplineBasis(UniformMesh(6, 0.0f0 .. 1.0f0), 2, Periodic())
+    for d in 0:2
+        v_p32 = evaluate(ms_per64, 2, 0.37f0, d)
+        @test typeof(v_p32) === Float32
+        @test isapprox(v_p32, Float32(evaluate(ms_per64, 2, Float64(0.37f0), d));
+            rtol = 16 * eps(Float32), atol = 16 * eps(Float32))
+        v_p64 = evaluate(ms_per32, 2, 0.37, d)
+        @test typeof(v_p64) === Float64
+        @test isapprox(v_p64, Float64(evaluate(ms_per32, 2, 0.37f0, d));
+            rtol = 64 * eps(Float32), atol = 64 * eps(Float32))
+    end
+    @test typeof(evaluate(ms_per32, 2, 0, 0)) === Float32
+    @test_throws BoundsError(ms_per64, 0) evaluate(ms_per64, 0, 0.25, 0)
+    @test_throws r"^ArgumentError: the derivative order must be non-negative" evaluate(ms_per64, 1, 0.25, -1)
+
+    # Zero-allocation evaluate_all! and scalar evaluate checks (skipped where a run forces --check-bounds=yes)
     if Base.JLOptions().check_bounds != 1
         for ms_a in (MSplineBasis(UniformMesh(16, 0.0 .. 1.0), 2),
             MSplineBasis(UniformMesh(16, 0.0 .. 1.0), 2, Periodic()))
@@ -314,6 +356,9 @@ end
             @test _alloc_control(buf) > 0
             @test _eval_all_allocs(buf, ms_a, 0.37, 0) == 0
             @test _eval_all_allocs(buf, ms_a, 0.37, 1) == 0
+            @test _eval_scalar_allocs(ms_a, 2, 0.37, 0) == 0
+            @test _eval_scalar_allocs(ms_a, 2, 0.37f0, 0) == 0
+            @test _eval_scalar_allocs(ms_a, 2, 0.37f0, 1) == 0
         end
     end
 
@@ -371,6 +416,121 @@ end
         M_clamped, ms_clamped; kernel = :project)
     @test_throws r"^ArgumentError: kernel must be :reject or :project" mass_operator(
         M_clamped, ms_clamped; kernel = :bogus)
+
+    # Periodic MSplineBasis kernel = :project on non-uniform and uniform meshes
+    rng_m = Xoshiro(20261206)
+    _project_ms(M, b) = mass_operator(M, b; kernel = :project)
+    for T in (Float64, Float32)
+        tol_m = T === Float64 ? 1e-10 : 5.0f-4
+        # Exact cell widths (1, 1, 2) with degree 1 -> constant kernel proportional to (1, 3/2, 3/2)
+        m_112 = GeneralMesh(T[0, 1, 2, 4])
+        ms_112 = MSplineBasis(m_112, 1, Periodic())
+        @test isapprox(inv.(ms_112.weights), T[1, 1.5, 1.5]; rtol = 8 * eps(T))
+        q_112 = SplineQuadrature(ms_112)
+        S_112 = stiffness_matrix(q_112)
+        op_112 = @inferred _project_ms(S_112, ms_112)
+        @test op_112 isa FactorizedMass{T}
+        k_112 = inv.(ms_112.weights) ./ norm(inv.(ms_112.weights))
+        rhs_112 = randn(rng_m, T, 3)
+        rhs_112_proj = rhs_112 .- dot(k_112, rhs_112) .* k_112
+        x_112 = op_112 \ rhs_112
+        @test eltype(x_112) === T
+        @test norm(S_112 * x_112 - rhs_112_proj, Inf) <=
+              tol_m * max(norm(rhs_112_proj, Inf), one(T))
+        @test abs(dot(k_112, x_112)) <= tol_m * max(norm(x_112, Inf), one(T))
+        @test isapprox(x_112, (Matrix(S_112) + k_112 * k_112') \ rhs_112_proj;
+            rtol = tol_m, atol = tol_m)
+        y_112 = copy(rhs_112)
+        @test isapprox(mass_solve!(y_112, op_112, y_112), x_112; rtol = tol_m, atol = tol_m)
+        @test isapprox(op_112 \ rhs_112_proj, x_112; rtol = tol_m, atol = tol_m)
+
+        # Positive-definite mass matrix is still rejected by kernel = :project
+        M_112 = mass_matrix(q_112)
+        @test_throws r"^ArgumentError: kernel = :project deflates the constants" mass_operator(
+            M_112, ms_112; kernel = :project)
+        @test_throws r"^ArgumentError: kernel must be :reject or :project" mass_operator(
+            S_112, ms_112; kernel = :bogus)
+
+        # Rank-1 matrix with a 2D kernel containing k is rejected as singular beyond the constants
+        w_orth = T[1, -2, 1]
+        w_orth = w_orth .- dot(k_112, w_orth) .* k_112
+        w_orth ./= norm(w_orth)
+        P_2d = sparse(w_orth * w_orth')
+        @test_throws r"^ArgumentError: the matrix is singular beyond the constants" mass_operator(
+            P_2d, ms_112; kernel = :project)
+
+        # mass_solve! dimension and offset-array guards without mutating output buffer
+        y_short = fill(T(9.0), 2)
+        @test_throws r"^DimensionMismatch: mass_solve!: y has length 2, expected 3" mass_solve!(
+            y_short, op_112, rhs_112)
+        @test all(==(T(9.0)), y_short)
+        y_ok = fill(T(9.0), 3)
+        @test_throws r"^DimensionMismatch: mass_solve!: x has length 2, expected 3" mass_solve!(
+            y_ok, op_112, T[1, 2])
+        @test all(==(T(9.0)), y_ok)
+        y_off = _ZeroBasedVec(fill(T(9.0), 3))
+        @test_throws r"^ArgumentError: offset arrays are not supported" mass_solve!(
+            y_off, op_112, rhs_112)
+        @test all(==(T(9.0)), y_off.data)
+        @test_throws r"^ArgumentError: offset arrays are not supported" mass_solve!(
+            y_ok, op_112, _ZeroBasedVec(copy(rhs_112)))
+        @test all(==(T(9.0)), y_ok)
+
+        # Kernel-vector and matrix-shape guards on FactorizedMass(:project)
+        @test_throws r"^DimensionMismatch: kernel = :project requires a square matrix" FactorizedMass(
+            zeros(T, 2, 3); kernel = :project)
+        @test_throws r"^ArgumentError: kernel = :project requires at least a 2×2 matrix" FactorizedMass(
+            zeros(T, 1, 1); kernel = :project)
+        @test_throws r"^ArgumentError: kernel = :project deflates the constants" FactorizedMass(
+            fill(T(Inf), 3, 3); kernel = :project)
+        @test_throws r"^DimensionMismatch: the kernel vector has length 3, expected 4" mass_operator(
+            spzeros(T, 4, 4), ms_112; kernel = :project)
+        @test_throws r"^ArgumentError: offset arrays are not supported" FactorizedMass(
+            SimpleSplines._ProjectKernel(), S_112, _ZeroBasedVec(copy(k_112)))
+        @test_throws r"^ArgumentError: the kernel vector must have finite entries" FactorizedMass(
+            SimpleSplines._ProjectKernel(), S_112, T[1, NaN, 1])
+        @test_throws r"^ArgumentError: the kernel vector must be nonzero" FactorizedMass(
+            SimpleSplines._ProjectKernel(), S_112, zeros(T, 3))
+        @test_throws r"^ArgumentError: the kernel vector must have a nonzero first entry" FactorizedMass(
+            SimpleSplines._ProjectKernel(), sparse(Diagonal(T[1, 0, 1])), T[0, 1, 0])
+
+        # Graded periodic meshes for degrees q = 1:3
+        m_gr = GradedMesh(12, zero(T) .. T(2π); amplitude = T(0.3))
+        for q_deg in 1:3
+            ms_gr = MSplineBasis(m_gr, q_deg, Periodic())
+            q_gr = SplineQuadrature(ms_gr)
+            S_gr = stiffness_matrix(q_gr)
+            op_gr = @inferred _project_ms(S_gr, ms_gr)
+            @test op_gr isa FactorizedMass{T}
+            k_gr = inv.(ms_gr.weights) ./ norm(inv.(ms_gr.weights))
+            rhs_gr = randn(rng_m, T, nbasis(ms_gr))
+            rhs_gr_proj = rhs_gr .- dot(k_gr, rhs_gr) .* k_gr
+            x_gr = op_gr \ rhs_gr
+            @test eltype(x_gr) === T
+            @test norm(S_gr * x_gr - rhs_gr_proj, Inf) <=
+                  tol_m * max(norm(rhs_gr_proj, Inf), one(T))
+            @test abs(dot(k_gr, x_gr)) <= tol_m * max(norm(x_gr, Inf), one(T))
+            @test isapprox(x_gr, (Matrix(S_gr) + k_gr * k_gr') \ rhs_gr_proj;
+                rtol = tol_m, atol = tol_m)
+            y_gr = copy(rhs_gr)
+            @test isapprox(mass_solve!(y_gr, op_gr, y_gr), x_gr; rtol = tol_m, atol = tol_m)
+            @test_throws r"^ArgumentError: kernel = :project deflates the constants" mass_operator(
+                mass_matrix(q_gr), ms_gr; kernel = :project)
+        end
+
+        # Uniform periodic MSplineBasis still selects CirculantMass for kernel = :project
+        m_unif = UniformMesh(12, zero(T) .. T(2π))
+        ms_unif = MSplineBasis(m_unif, 2, Periodic())
+        S_unif = stiffness_matrix(SplineQuadrature(ms_unif))
+        op_unif = @inferred _project_ms(S_unif, ms_unif)
+        @test op_unif isa CirculantMass{T}
+        rhs_unif = randn(rng_m, T, nbasis(ms_unif))
+        rhs_unif_proj = rhs_unif .- sum(rhs_unif) / length(rhs_unif)
+        x_unif = op_unif \ rhs_unif
+        @test norm(S_unif * x_unif - rhs_unif_proj, Inf) <=
+              tol_m * max(norm(rhs_unif_proj, Inf), one(T))
+        @test abs(sum(x_unif)) <= tol_m * max(norm(x_unif, Inf), one(T)) * length(x_unif)
+    end
 end
 
 @testset "Inter-basis 1D and ND mixed_matrix, weighted_matrix, and KroneckerMass" begin
@@ -689,6 +849,30 @@ end
         Q_a, Q_ms, _ZeroBasedMat(W_2d_mat), (0, 0), (0, 0))
     @test_throws r"^ArgumentError: offset arrays are not supported" weighted_matrix(
         Q_a, Q_ms, _ZeroBasedVec(W_2d_vec), (0, 0), (0, 0))
+
+    # Mixed-precision Float32 × Float64 TensorProductQuadrature callable weight guard
+    bx_f32 = BSplineBasis(UniformMesh(4, 0.0f0 .. 1.0f0), 2)
+    by_f64 = BSplineBasis(UniformMesh(4, 0.0 .. 1.0), 2)
+    Q_mix = TensorProductQuadrature(bx_f32 ⊗ by_f64; nq = (3, 3), dmax = (1, 1))
+    Q_mix_ms = TensorProductQuadrature(
+        MSplineBasis(bx_f32) ⊗ MSplineBasis(by_f64); nq = (3, 3), dmax = (1, 1))
+    f_mix_typed(pt::Tuple{Float32, Float64}) = 1.0 + Float64(pt[1]) * pt[2]
+    f_wrong_typed(pt::Tuple{Float64, Float64}) = pt[1] + pt[2]
+    W_mix = weighted_matrix(Q_mix, f_mix_typed)
+    W_mix_ref = weighted_matrix(Q_mix, quadrature_sample(Q_mix, f_mix_typed))
+    @test W_mix isa SparseMatrixCSC{Float64, Int}
+    @test W_mix == W_mix_ref
+    W_mix_d = weighted_matrix(Q_mix, Q_mix_ms, f_mix_typed, (1, 0), (0, 1))
+    W_mix_d_ref = weighted_matrix(
+        Q_mix, Q_mix_ms, quadrature_sample(Q_mix, f_mix_typed), (1, 0), (0, 1))
+    @test W_mix_d isa SparseMatrixCSC{Float64, Int}
+    @test W_mix_d == W_mix_d_ref
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable f\(pt::NTuple\{2\}\) or array weight" weighted_matrix(
+        Q_mix, f_wrong_typed)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable f\(pt::NTuple\{2\}\) or array weight" weighted_matrix(
+        Q_mix, 2.5)
+    @test_throws r"^ArgumentError: weighted_matrix expects a callable f\(pt::NTuple\{2\}\) or array weight" weighted_matrix(
+        Q_mix, "bad")
 end
 
 @testset "2D DeRhamComplex exact sequence, strong differentiation, and commuting projectors" begin

@@ -57,12 +57,12 @@
 
 ### K10 · `evaluate_all` on a domain of subnormal length returns `Inf`
 
-- **location:** `src/bspline.jl:901`
+- **location:** `src/bspline.jl:906`
 - **evidence:** with `b = PeriodicBSplineBasis(UniformMesh(8, (0.0f0, 1.0f-39)), 3)`,
   `evaluate_all(b, 3.7f-40)` gives `Float32[Inf, Inf, Inf, Inf]`, while `evaluate(b, j, 3.7f-40)`
   for the same four functions gives `[1.07f-5, 0.187, 0.665, 0.147]`, which sum to one. The
   `Float64` domain `(0.0, 1e-309)` at `3.7e-310` does the same, on `72a3e17` and on the branch
-  that removes K6 alike. The de Boor step at `src/bspline.jl:955`,
+  that removes K6 alike. The de Boor step at `src/bspline.jl:960`,
   `temp = values[r] / (right + left)`, divides by a knot span of a few subnormal cell widths,
   whose reciprocal already overflows, so `temp` and every value become `Inf`. Forming the
   ratios `right / s` and `left / s` where the cell of `x` is subnormal gives the values of
@@ -89,7 +89,7 @@
 
 ### K12 · `MSplineBasis` unit-integral error grows above `16 * eps(T)` on strongly graded `GeneralMesh`
 
-- **location:** `src/bspline.jl:1198`
+- **location:** `src/bspline.jl:1206`
 - **evidence:** on `m = GeneralMesh(T[0, 1e-4, 0.2, 0.999, 1])`, the Curry–Schoenberg weight
   `T(q + 1) / (kv[m + q + 1] - kv[m])` and the Cox-de Boor recursion over the narrow boundary
   cell `[0.999, 1]` amplify rounding by `O(1 / h_min)`. Measuring
@@ -103,10 +103,10 @@
 
 ### K13 · `findcell(m::UniformMesh, NaN)` throws `InexactError`
 
-- **location:** `src/bspline.jl:825-831`
+- **location:** `src/bspline.jl:830-836`
 - **evidence:** in `findcell(m::UniformMesh, x::Number)`, `t = (x - m.a) / (m.b - m.a)` is
   `NaN` when `x = NaN`, so both `t ≤ 0` and `t ≥ 1` evaluate to `false` and
-  `floor(Int, t * n)` at line 830 throws `InexactError(:Int64, (Int64, NaN))`. Calling
+  `floor(Int, t * n)` at line 835 throws `InexactError(:Int64, (Int64, NaN))`. Calling
   `evaluate_all!(zeros(T, p + 1), b, T(NaN))` on a uniform-mesh `BSplineBasis` or
   `PeriodicBSplineBasis` hits this path on `9b11fdb` and on this branch alike, and
   `MSplineBasis` forwards to its parent. Guarding `isfinite(x)` in `findcell` or

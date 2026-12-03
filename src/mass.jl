@@ -45,6 +45,9 @@ abstract type MassOperator{T} end
 
 Base.eltype(::MassOperator{T}) where {T} = T
 
+# Internal dispatch tag for `FactorizedMass` construction with an explicit kernel vector.
+struct _ProjectKernel end
+
 @doc raw"""
     FactorizedMass(M; kernel = :reject)
 
@@ -55,18 +58,22 @@ circulant.
 overlaps only the ``2p+1`` others whose supports meet its own — so the factorisation is
 cheap and the solve is ``O(Np)``.
 
-With `kernel = :project` the matrix may be singular instead, with the constants in its
-kernel. What is factorised is then the minor that drops the first degree of freedom, which is
-positive definite exactly when the kernel is the constants and nothing more: a vector
-supported away from the first index lies in the span of ``\mathbb{1}`` only if it is zero.
-The dropped degree of freedom is the gauge, and [`mass_solve!`](@ref) fixes it afterwards by
-taking the mean out. Deleting a row and a column preserves the sparsity; the rank-one shift
-``\mathbb{M} + \mathbb{1}\mathbb{1}^T/N``, which also removes the singularity, makes the
-matrix structurally full and the factorisation ``O(N^2)``.
+With `kernel = :project` the matrix may be singular instead, with the constant function in
+its kernel (represented by ``\mathbb{1}`` for a partition-of-unity basis, or by
+`1 ./ b.weights` when built via [`mass_operator`](@ref) for a non-uniform periodic
+[`MSplineBasis`](@ref)). What is factorised is then the minor that drops the first degree of
+freedom, which is positive definite exactly when the kernel is that one-dimensional subspace
+and its first component is nonzero: a vector supported away from the first index lies in the
+span of the kernel vector only if it is zero. The dropped degree of freedom is the gauge,
+and [`mass_solve!`](@ref) projects both the right-hand side and the solution onto the
+orthogonal complement of that kernel vector. Deleting a row and a column preserves the
+sparsity; the rank-one shift ``\mathbb{M} + k k^T``, which also removes the singularity,
+makes the matrix structurally full and the factorisation ``O(N^2)``.
 """
 struct FactorizedMass{T, MT, FT, K} <: MassOperator{T}
     M::MT
     fact::FT
+    k::Vector{T}
 
     Base.@constprop :aggressive function FactorizedMass(M::MT;
             kernel = :reject) where {T, MT <: AbstractMatrix{T}}
@@ -75,14 +82,19 @@ struct FactorizedMass{T, MT, FT, K} <: MassOperator{T}
             issuccess(F) || throw(ArgumentError(
                 "the mass matrix is not positive definite; the quadrature is too coarse to " *
                 "resolve the basis"))
-            return new{T, MT, typeof(F), :reject}(M, F)
+            return new{T, MT, typeof(F), :reject}(M, F, T[])
         elseif kernel === :project
-            _check_constant_kernel(M)
-            F = cholesky(Symmetric(M[2:end, 2:end]); check = false)
-            _check_definite_minor(F)
-            return new{T, MT, typeof(F), :project}(M, F)
+            return FactorizedMass(_ProjectKernel(), M, ones(T, size(M, 2)))
         end
         throw(_not_a_kernel_mode(kernel))
+    end
+
+    function FactorizedMass(::_ProjectKernel, M::MT,
+            v::AbstractVector) where {T, MT <: AbstractMatrix{T}}
+        k = _check_constant_kernel(M, v)
+        F = cholesky(Symmetric(M[2:end, 2:end]); check = false)
+        _check_definite_minor(F)
+        return new{T, MT, typeof(F), :project}(M, F, k)
     end
 end
 
@@ -119,29 +131,46 @@ function _check_definite_minor(F)
     return nothing
 end
 
-# `:project` deflates the constants specifically, so it is correct only where that is what the
-# kernel holds. Verify rather than assume: a matrix singular for some other reason would take
-# the same path, and both the positive-definite minor and the mean-free gauge would then be
-# answering a question nobody asked.
+# `:project` deflates the constant function specifically, represented by `v` (either `ones`
+# for a partition-of-unity basis or `1 ./ b.weights` for a non-uniform periodic M-spline
+# basis), so it is correct only where that vector spans the kernel. Verify rather than assume:
+# a matrix singular for some other reason would take the same path, and both the
+# positive-definite minor and the gauge projection would then be answering a question nobody
+# asked.
 #
-# The scale is `n * eps(T)` relative to ‖M‖∞, the row-sum scale `M𝟙` is measured on. It has to
-# be *relative* and it has to have no floor: a bound that cannot fall below one is absolute for
-# every matrix smaller than that, and accepts any invertible matrix scaled down far enough.
-#
-# `M𝟙` of a genuine singular assembly is rounding, and it saturates about half of that scale in
-# the worst corner -- n barely above 2p+1, where every row is nearly full. The gate therefore
-# sits a decade above the scale rather than on it. It can afford to: the two sides are not in
-# competition here, since the smallest violation an invertible assembly produces is 10⁴ (single
-# precision) to 10¹² (double) above the scale. `scripts/mass_tolerance_margins.jl` measures
-# both sides.
-function _check_constant_kernel(M::AbstractMatrix{T}) where {T}
+# Normalising `v` to unit 2-norm `k` first avoids intermediate overflow when `v` has extreme
+# scale, and the gate `(10 * n * eps(T)) * ‖M‖∞ * ‖k‖∞` is scale-invariant in both `M` and
+# `v` (reducing identically to `10 * n * eps(T) * ‖M‖∞` for `v = 𝟙`). It has to be *relative*
+# and it has to have no floor: a bound that cannot fall below one is absolute for every matrix
+# smaller than that, and accepts any invertible matrix scaled down far enough.
+function _check_constant_kernel(M::AbstractMatrix{T},
+        v::AbstractVector = ones(T, size(M, 2))) where {T}
+    Base.require_one_based_indexing(v)
     n = size(M, 2)
-    residual = norm(M * ones(T, n), Inf)
-    tol = 10 * n * eps(T) * norm(M, Inf)
-    residual ≤ tol || throw(ArgumentError(
-        "kernel = :project deflates the constants, but M𝟙 has norm $(residual) against a " *
+    size(M, 1) == n || throw(DimensionMismatch(
+        "kernel = :project requires a square matrix, got $(size(M, 1))×$(n)"))
+    length(v) == n || throw(DimensionMismatch(
+        "the kernel vector has length $(length(v)), expected $(n)"))
+    n ≥ 2 || throw(ArgumentError(
+        "kernel = :project requires at least a 2×2 matrix, got $(n)×$(n)"))
+    v_T = Vector{T}(v)
+    all(isfinite, v_T) || throw(ArgumentError(
+        "the kernel vector must have finite entries"))
+    nv = norm(v_T)
+    nv > zero(T) || throw(ArgumentError(
+        "the kernel vector must be nonzero"))
+    k = v_T ./ nv
+    !iszero(k[1]) || throw(ArgumentError(
+        "the kernel vector must have a nonzero first entry so that dropping the first " *
+        "degree of freedom fixes the gauge"))
+    Mnorm = norm(M, Inf)
+    knorm = norm(k, Inf)
+    residual = norm(M * k, Inf)
+    tol = (10 * n * eps(T)) * Mnorm * knorm
+    (isfinite(residual) && isfinite(tol) && residual ≤ tol) || throw(ArgumentError(
+        "kernel = :project deflates the constants, but M*k has norm $(residual) against a " *
         "tolerance of $(tol); the kernel of this matrix is not what the projection assumes"))
-    return nothing
+    return k
 end
 
 @doc raw"""
@@ -471,20 +500,27 @@ function mass_solve!(y::AbstractVector, op::FactorizedMass{T, MT, FT, :reject},
     return y
 end
 
-# The constants are in the kernel, so the right-hand side determines a solution only once its
-# own constant part is out of the way, and determines it only up to a constant. The first
-# degree of freedom is the one the factorisation dropped: it is set to zero, which picks one
-# solution, and the mean is taken out afterwards, which picks the one in the complement of
-# the kernel. Both steps are O(N). Two temporaries are allocated: the mean-free right-hand
-# side, which is what the factor is given, and the one the CHOLMOD solve produces in any
-# case.
+# The unit vector `k = op.k` spans the kernel, so the right-hand side determines a solution
+# only after projecting out its component along `k`, and determines it only up to a multiple
+# of `k`. The first degree of freedom is the one the factorisation dropped (with `k[1] ≠ 0`):
+# setting `y[1] = 0` picks one solution of `M y = x - (k⋅x) k`, and projecting out `(k⋅y) k`
+# afterwards picks the unique solution in `k^⊥`. Both projections are O(N), and materialising
+# the projected minor right-hand side before writing `y` keeps `y === x` aliasing safe.
 function mass_solve!(y::AbstractVector, op::FactorizedMass{T, MT, FT, :project},
         x::AbstractVector) where {T, MT, FT}
-    n = length(x)
-    ŷ = op.fact \ @views(x[2:n] .- sum(x) / n)
+    k = op.k
+    n = length(k)
+    Base.require_one_based_indexing(x, y)
+    length(x) == n || throw(DimensionMismatch(
+        "mass_solve!: x has length $(length(x)), expected $(n)"))
+    length(y) == n || throw(DimensionMismatch(
+        "mass_solve!: y has length $(length(y)), expected $(n)"))
+    α = dot(k, x)
+    ŷ = op.fact \ @views(x[2:n] .- α .* k[2:n])
     y[1] = zero(eltype(y))
     copyto!(view(y, 2:n), ŷ)
-    y .-= sum(y) / n
+    β = dot(k, y)
+    y .-= β .* k
     return y
 end
 
@@ -553,8 +589,10 @@ whose mass matrix has no seam to wrap across.
 
 `kernel = :project` passes the deflation on to whichever of the two periodic representations
 is chosen, so that a caller with a singular assembly says what it wants rather than which
-representation implements it. See [`MassOperator`](@ref) for what the deflation means and
-each representation for how it is done.
+representation implements it. For a non-uniform periodic [`MSplineBasis`](@ref), the
+constant function has coefficient vector `1 ./ b.weights`, which is passed to
+[`FactorizedMass`](@ref) as the kernel vector. See [`MassOperator`](@ref) for what the
+deflation means and each representation for how it is done.
 
 !!! note "Circulance is a property of the basis, not of the mesh"
     A uniform mesh is necessary but not sufficient. The mass matrix is circulant only when
@@ -580,8 +618,18 @@ function mass_operator(M::AbstractMatrix, b::PeriodicBSplineBasis; kernel = :rej
     FactorizedMass(M; kernel)
 end
 
-function mass_operator(M::AbstractMatrix, b::MSplineBasis; kernel = :reject)
-    mass_operator(M, parent(b); kernel)
+Base.@constprop :aggressive function mass_operator(M::AbstractMatrix, b::MSplineBasis;
+        kernel = :reject)
+    p = parent(b)
+    if p isa PeriodicBSplineBasis && !(mesh(p) isa UniformMesh)
+        if kernel === :reject
+            return FactorizedMass(M; kernel = :reject)
+        elseif kernel === :project
+            return FactorizedMass(_ProjectKernel(), M, inv.(b.weights))
+        end
+        throw(_not_a_kernel_mode(kernel))
+    end
+    return mass_operator(M, p; kernel)
 end
 
 @doc raw"""
