@@ -129,9 +129,24 @@ if isdefined(JET, :JET_AVAILABLE) ? JET.JET_AVAILABLE : JET.JET_LOADABLE
     dr_jet = DeRhamComplex(V0_dr; form = :curl)
     b_dir_jet = BSplineBasis(m8, 2, Dirichlet())
     m_dir_jet = MSplineBasis(b_dir_jet)
+    b_per_jet = BSplineBasis(m8, 2, Periodic())
+    m_per_jet = MSplineBasis(b_per_jet)
     @test isempty(JET.get_reports(JET.report_opt(SimpleSplines._build_projector_1d,
         (typeof(b_dir_jet), typeof(m_dir_jet), Int, Type{Float64});
         target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(SimpleSplines._build_projector_1d,
+        (typeof(b_per_jet), typeof(m_per_jet), Int, Type{Float64});
+        target_modules = (SimpleSplines,))))
+    @test isempty(JET.get_reports(JET.report_opt(
+        (b0, m1, nq) -> SimpleSplines._build_projector_1d(b0, m1, nq, Float64),
+        (typeof(b_dir_jet), typeof(m_dir_jet), Int);
+        target_modules = (SimpleSplines,))))
+    @test !occursin("broadcasted",
+        string(only(code_lowered(SimpleSplines._build_projector_1d,
+            (typeof(b_dir_jet), typeof(m_dir_jet), Int, Type{Float64})))))
+    @test !occursin("broadcasted",
+        string(only(code_lowered(SimpleSplines._build_projector_1d,
+            (typeof(b_per_jet), typeof(m_per_jet), Int, Type{Float64})))))
     @test isempty(JET.get_reports(JET.report_opt(DeRhamComplex,
         (typeof(V0_dr),);
         target_modules = (SimpleSplines,))))

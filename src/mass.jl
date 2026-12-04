@@ -133,6 +133,31 @@ function _check_definite_minor(F)
     return nothing
 end
 
+# Row-1 entrywise contribution scale `∑_j |M[1, j]| * |k[j]|` for the dropped-equation
+# check in `_check_constant_kernel`, reading stored entries directly for `SparseMatrixCSC`.
+function _row1_abs_dot(M::SparseMatrixCSC{T}, k::AbstractVector{T}) where {T}
+    rows = rowvals(M)
+    vals = nonzeros(M)
+    s = zero(real(T))
+    @inbounds for j in axes(M, 2)
+        kj = abs(k[j])
+        for t in nzrange(M, j)
+            if rows[t] == 1
+                s += abs(vals[t]) * kj
+            end
+        end
+    end
+    return s
+end
+
+function _row1_abs_dot(M::AbstractMatrix{T}, k::AbstractVector{T}) where {T}
+    s = zero(real(T))
+    @inbounds for j in axes(M, 2)
+        s += abs(M[1, j]) * abs(k[j])
+    end
+    return s
+end
+
 # `:project` deflates the constant function specifically, represented by `v` (either `ones`
 # for a partition-of-unity basis or `1 ./ b.weights` for a non-uniform periodic M-spline
 # basis), so it is correct only where that vector spans the kernel. Verify rather than assume:
@@ -141,13 +166,17 @@ end
 # asked.
 #
 # Normalising `v` to unit 2-norm `k` first avoids intermediate overflow when `v` has extreme
-# scale, and the gate `(10 * n * eps(T)) * ‖M‖∞ * ‖k‖∞` is scale-invariant in both `M` and
-# `v` (reducing identically to `10 * n * eps(T) * ‖M‖∞` for `v = 𝟙`). It has to be *relative*
-# and it has to have no floor: a bound that cannot fall below one is absolute for every matrix
-# smaller than that, and accepts any invertible matrix scaled down far enough.
+# scale, and the global gate `(10 * n * eps(T)) * ‖M‖∞ * ‖k‖∞` is scale-invariant in both
+# `M` and `v` (reducing identically to `10 * n * eps(T) * ‖M‖∞` for `v = 𝟙`). Because
+# `FactorizedMass` drops equation 1 as the gauge, row 1 is also checked against the scale
+# `∑_j |M[1, j]| |k[j]|` of its own contributions: an asymmetric kernel vector with tiny
+# `|k[1]|` can otherwise hide an `O(1)` relative error in `(M * k)[1]` below the global
+# bound. Both gates are *relative* with no floor: a bound that cannot fall below one is
+# absolute for every matrix smaller than that, and accepts any invertible matrix scaled down
+# far enough.
 function _check_constant_kernel(M::AbstractMatrix{T},
         v::AbstractVector = ones(T, size(M, 2))) where {T}
-    Base.require_one_based_indexing(v)
+    Base.require_one_based_indexing(M, v)
     n = size(M, 2)
     size(M, 1) == n || throw(DimensionMismatch(
         "kernel = :project requires a square matrix, got $(size(M, 1))×$(n)"))
@@ -167,11 +196,19 @@ function _check_constant_kernel(M::AbstractMatrix{T},
         "degree of freedom fixes the gauge"))
     Mnorm = norm(M, Inf)
     knorm = norm(k, Inf)
-    residual = norm(M * k, Inf)
+    Mk = M * k
+    residual = norm(Mk, Inf)
     tol = (10 * n * eps(T)) * Mnorm * knorm
     (isfinite(residual) && isfinite(tol) && residual ≤ tol) || throw(ArgumentError(
         "kernel = :project deflates the constants, but M*k has norm $(residual) against a " *
         "tolerance of $(tol); the kernel of this matrix is not what the projection assumes"))
+    row1_scale = _row1_abs_dot(M, k)
+    res1 = abs(Mk[1])
+    tol1 = (10 * n * eps(T)) * row1_scale
+    (isfinite(res1) && isfinite(tol1) && res1 ≤ tol1) || throw(ArgumentError(
+        "kernel = :project deflates the constants, but the dropped equation (M*k)[1] has " *
+        "magnitude $(res1) against a row-1 tolerance of $(tol1); the kernel of this matrix " *
+        "is not what the projection assumes"))
     return k
 end
 

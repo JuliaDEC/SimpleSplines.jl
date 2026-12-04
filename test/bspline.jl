@@ -302,6 +302,19 @@ include("helpers/meshes.jl")
         @test_throws BoundsError evaluate(b, 0, 0.5)
         @test_throws BoundsError evaluate(b, 17, 0.5)
         @test_throws ArgumentError evaluate(b, 1, 0.5, -1)
+        for T in (Float64, Float32)
+            bp = PeriodicBSplineBasis(UniformMesh(8, zero(T) .. T(2π)), 2)
+            x = T(0.73)
+            for d in 0:1
+                @test evaluate(bp, big(1), x, d) === evaluate(bp, 1, x, d)
+                @test evaluate(bp, big(nbasis(bp)), x, d) ===
+                      evaluate(bp, nbasis(bp), x, d)
+                @test evaluate(bp, Int32(2), x, d) === evaluate(bp, 2, x, d)
+            end
+            @test_throws BoundsError(bp, big(0)) evaluate(bp, big(0), x)
+            @test_throws BoundsError(bp, big(nbasis(bp) + 1)) evaluate(
+                bp, big(nbasis(bp) + 1), x)
+        end
     end
 
     @testset "$(rpad("Greville nodes",76))" begin

@@ -347,6 +347,18 @@ end
     @test typeof(evaluate(ms_per32, 2, 0, 0)) === Float32
     @test_throws BoundsError(ms_per64, 0) evaluate(ms_per64, 0, 0.25, 0)
     @test_throws r"^ArgumentError: the derivative order must be non-negative" evaluate(ms_per64, 1, 0.25, -1)
+    # Non-Int checked ordinals (BigInt, Int32) agree with Int on periodic MSplineBasis
+    for d in 0:1
+        @test evaluate(ms_per64, big(1), 0.37, d) === evaluate(ms_per64, 1, 0.37, d)
+        @test evaluate(ms_per64, big(2), 0.37, d) === evaluate(ms_per64, 2, 0.37, d)
+        @test evaluate(ms_per64, Int32(2), 0.37, d) === evaluate(ms_per64, 2, 0.37, d)
+        @test evaluate(ms_per32, big(1), 0.37f0, d) === evaluate(ms_per32, 1, 0.37f0, d)
+        @test evaluate(ms_per32, big(2), 0.37f0, d) === evaluate(ms_per32, 2, 0.37f0, d)
+        @test evaluate(ms_per32, Int32(2), 0.37f0, d) === evaluate(ms_per32, 2, 0.37f0, d)
+    end
+    @test_throws BoundsError(ms_per64, big(0)) evaluate(ms_per64, big(0), 0.25, 0)
+    @test_throws BoundsError(ms_per64, big(nbasis(ms_per64) + 1)) evaluate(
+        ms_per64, big(nbasis(ms_per64) + 1), 0.25, 0)
 
     # Zero-allocation evaluate_all! and scalar evaluate checks (skipped where a run forces --check-bounds=yes)
     if Base.JLOptions().check_bounds != 1
@@ -448,6 +460,16 @@ end
         M_112 = mass_matrix(q_112)
         @test_throws r"^ArgumentError: kernel = :project deflates the constants" mass_operator(
             M_112, ms_112; kernel = :project)
+
+        # Asymmetric kernel vector with tiny first entry: global residual passes,
+        # but the dropped row-1 equation is violated relative to its own entry scale
+        s_bad = T === Float32 ? Float32(2.0^-20) : 2.0^-48
+        ms_bad = MSplineBasis(GeneralMesh(T[0, s_bad, 1]), 0, Periodic())
+        M_bad = T[4 -2 * s_bad; -2 * s_bad s_bad^2]
+        @test_throws r"^ArgumentError: kernel = :project deflates the constants, but the dropped equation \(M\*k\)\[1\]" mass_operator(
+            M_bad, ms_bad; kernel = :project)
+        @test_throws r"^ArgumentError: kernel = :project deflates the constants, but the dropped equation \(M\*k\)\[1\]" mass_operator(
+            sparse(M_bad), ms_bad; kernel = :project)
         @test_throws r"^ArgumentError: kernel must be :reject or :project" mass_operator(
             S_112, ms_112; kernel = :bogus)
 
@@ -487,6 +509,8 @@ end
             spzeros(T, 4, 4), ms_112; kernel = :project)
         @test_throws r"^ArgumentError: offset arrays are not supported" FactorizedMass(
             SimpleSplines._ProjectKernel(), S_112, _ZeroBasedVec(copy(k_112)))
+        @test_throws r"^ArgumentError: offset arrays are not supported" FactorizedMass(
+            SimpleSplines._ProjectKernel(), _ZeroBasedMat(Matrix(S_112)), zeros(T, 3))
         @test_throws r"^ArgumentError: the kernel vector must have finite entries" FactorizedMass(
             SimpleSplines._ProjectKernel(), S_112, T[1, NaN, 1])
         @test_throws r"^ArgumentError: the kernel vector must be nonzero" FactorizedMass(
@@ -530,6 +554,21 @@ end
         @test norm(S_unif * x_unif - rhs_unif_proj, Inf) <=
               tol_m * max(norm(rhs_unif_proj, Inf), one(T))
         @test abs(sum(x_unif)) <= tol_m * max(norm(x_unif, Inf), one(T)) * length(x_unif)
+        # Uniform, graded, random, and general periodic meshes for degrees p = 1:4
+        for m_all in (UniformMesh(10, zero(T) .. T(2π)),
+            GradedMesh(10, zero(T) .. T(2π); amplitude = T(0.3)),
+            RandomMesh(10, zero(T) .. T(2π); seed = 42),
+            GeneralMesh(T[0, 1, 2, 4, 5, 7]))
+            for p_all in 1:4
+                for b_all in (PeriodicBSplineBasis(m_all, p_all),
+                    MSplineBasis(m_all, p_all, Periodic()))
+                    S_all = stiffness_matrix(SplineQuadrature(b_all))
+                    op_all = mass_operator(S_all, b_all; kernel = :project)
+                    @test op_all isa
+                          (m_all isa UniformMesh ? CirculantMass{T} : FactorizedMass{T})
+                end
+            end
+        end
     end
 end
 

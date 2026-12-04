@@ -69,7 +69,7 @@ function _build_projector_1d(b0::AbstractBSplineBasis, m1::MSplineBasis,
 
     # Periodic Greville nodes are wrapped onto [a, b) and unsorted; sort them before
     # building the cyclic histopolation intervals.
-    xi = bc isa Periodic ? sort(T.(nodes(b0))) : T.(nodes(b0))
+    xi = bc isa Periodic ? sort!(Vector{T}(nodes(b0))) : Vector{T}(nodes(b0))
 
     I0 = zeros(T, N0, N0)
     buf0 = Vector{T}(undef, local_width(b0))
@@ -83,8 +83,8 @@ function _build_projector_1d(b0::AbstractBSplineBasis, m1::MSplineBasis,
     end
     I0_lu = lu(I0)
 
-    a = T(leftendpoint(domain(b0)))
-    b = T(rightendpoint(domain(b0)))
+    a = convert(T, leftendpoint(domain(b0)))
+    b = convert(T, rightendpoint(domain(b0)))
     L = b - a
 
     intervals = if bc isa Periodic
@@ -92,16 +92,16 @@ function _build_projector_1d(b0::AbstractBSplineBasis, m1::MSplineBasis,
     elseif bc == (Free(), Free())
         _consecutive_pairs(xi)
     elseif bc == (Dirichlet(), Dirichlet())
-        _consecutive_pairs(vcat(T[a], xi, T[b]))
+        _consecutive_pairs(vcat(a, xi, b))
     elseif bc == (Dirichlet(), Free())
-        _consecutive_pairs(vcat(T[a], xi))
+        _consecutive_pairs(vcat(a, xi))
     else # (Free(), Dirichlet())
-        _consecutive_pairs(vcat(xi, T[b]))
+        _consecutive_pairs(vcat(xi, b))
     end
 
     qnodes = gauss_legendre_nodes(T, nq_proj)
     qweights = gauss_legendre_weights(T, nq_proj)
-    bps = T.(breakpoints(mesh(b0)))
+    bps = Vector{T}(breakpoints(mesh(b0)))
 
     h_nodes = Vector{Vector{T}}(undef, N1)
     h_weights = Vector{Vector{T}}(undef, N1)
@@ -112,7 +112,7 @@ function _build_projector_1d(b0::AbstractBSplineBasis, m1::MSplineBasis,
         ws = T[]
         for (s1, s2) in segs
             s1 < s2 || continue
-            cuts = T[s1]
+            cuts = [s1]
             for z in bps
                 s1 < z < s2 && push!(cuts, z)
             end
@@ -400,8 +400,9 @@ Greville interpolation, returning a flat coefficient vector of length `nbasis(dr
 
 Together with [`project_1form`](@ref) and [`project_2form`](@ref), this forms a commuting
 diagram with the discrete incidence operators `dr.G` and `dr.C`:
-``\Pi^1(d_0 f) = G \, \Pi^0(f)`` up to the accuracy of the histopolation quadrature
-(`nq_proj`).
+``\Pi^1(d_0 f) = G \, \Pi^0(f)`` holds for smooth functions `f` satisfying the boundary
+conditions of the complex (periodic along `Periodic()` axes and vanishing on `Dirichlet()`
+boundaries) up to the accuracy of the histopolation quadrature (`nq_proj`).
 """
 function project_0form(dr::DeRhamComplex, f)
     return _project_0form(dr.xi_x, dr.xi_y, dr.I0x_lu, dr.I0y_lu, f)
@@ -415,8 +416,10 @@ tensor-product Greville interpolation and histopolation matching `dr.form`, retu
 concatenated coefficient vector of length `nbasis(dr.V1[1]) + nbasis(dr.V1[2])`.
 
 The returned vector is directly compatible with `dr.C * project_1form(dr, vx, vy)` and
-satisfies ``\Pi^2(d_1 v) = C \, \Pi^1(v)`` for compatible smooth fields up to the accuracy
-of the histopolation quadrature (`nq_proj`).
+satisfies ``\Pi^2(d_1 v) = C \, \Pi^1(v)`` for smooth fields `v` satisfying the boundary
+conditions of the complex (periodic along `Periodic()` axes and vanishing on `Dirichlet()`
+boundaries — tangential for `form = :curl`, normal for `form = :div`) up to the accuracy of
+the histopolation quadrature (`nq_proj`).
 """
 function project_1form(dr::DeRhamComplex, vx, vy)
     if dr.form === :curl

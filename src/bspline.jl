@@ -670,7 +670,7 @@ function _evaluate_promoted(b::PeriodicBSplineBasis{T}, j::Integer, x::Number,
     # The shift -L of the definition lies below a, outside every support, and is left out:
     # just below b, x̃ - L can round onto a and add the first basis function beside the last.
     x̃ = _reduce_argument(b, x)
-    k = b.offset + j
+    k = b.offset + Int(j)
 
     v = zero(R)
     for shift in (zero(L), L)
