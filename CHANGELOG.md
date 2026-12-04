@@ -5,6 +5,41 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Breaking Changes
+
+**`AbstractBSplineBasis{T}` now subtypes `AbstractSplineBasis{T}` instead of
+`CompactBasisFunctions.Basis{T}` (and `QuasiArrays.AbstractQuasiMatrix`).** Consequently,
+`b isa Basis` and `b isa AbstractQuasiMatrix` are now `false` for all B-spline bases
+(`BSplineBasis`, `PeriodicBSplineBasis`, `RecombinedBSplineBasis`, and `MSplineBasis`).
+
+Callers dispatching on `::Basis` or `::AbstractQuasiMatrix` for `SimpleSplines` bases should
+dispatch on `::AbstractBSplineBasis` (for one-dimensional B-spline bases) or
+`::AbstractSplineBasis` (for any `SimpleSplines` spline basis, including `TensorProductBasis`
+and `PolarSplineBasis`) instead. The `Basis` re-export from `CompactBasisFunctions`
+(`export Basis`), `axes`, `size`, `length`, `ndims`, and the `b'`
+(`Derivative(axes(b, 1)) * b`) derivative syntax on `AbstractBSplineBasis` are preserved.
+
+### New Features
+
+- Common `AbstractSplineBasis{T}` supertype above `AbstractBSplineBasis{T}`,
+  `TensorProductBasis{T, D}`, and `PolarSplineBasis{T}`, with scalar broadcasting
+  (`Base.broadcastable(b::AbstractSplineBasis) = Ref(b)`).
+- `MSplineBasis{T, PT}` for Curry–Schoenberg unit-integral derivative B-splines of degree
+  `q ≥ 0` on clamped and periodic meshes, with `quadrature_order(0) == 1`, `local_indices`,
+  and `mass_operator` dispatch to `CirculantMass`, `FactorizedMass`, or `BandedMass`.
+- Inter-basis 1D (`SplineQuadrature`) and multi-dimensional (`TensorProductQuadrature`)
+  `mixed_matrix` and `weighted_matrix` for quadrature pairs sharing mesh, quadrature order,
+  nodes, and weights, supporting real and complex weights.
+- Two-dimensional compatible B-spline `DeRhamComplex` (`form = :curl` and rotated
+  `form = :div`) for per-axis `Periodic()`, `Free()`, and `Dirichlet()` boundary conditions
+  (including one-sided combinations), providing exact sparse incidence matrices (`Dx`, `Dy`,
+  `G`, `C` with `C * G == 0`), shared-quadrature `TensorProductQuadrature` and
+  `KroneckerMass` operators across all four spaces, and factored Greville projectors
+  `project_0form`, `project_1form`, and `project_2form` that commute up to the accuracy of the
+  histopolation quadrature (`nq_proj`) in both `Float64` and `Float32`.
+
 ## [0.5.0] — 2026-11-20
 
 ### Breaking Changes

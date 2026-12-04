@@ -3,28 +3,31 @@
     quadrature_order(p)
 
 The number of Gauß-Legendre points per cell that integrates degree ``3p-1`` exactly,
-``n_q = \lceil 3p/2 \rceil``.
+``n_q = \max(1, \lceil 3p/2 \rceil)``.
 
-An `nq`-point Gauß-Legendre rule is exact to degree ``2 n_q - 1``, so this is the smallest
-`nq` with ``2 n_q - 1 \ge 3p - 1``. Degree ``3p-1`` is what the *consistency* of a Galerkin
-discretisation of a quadratic nonlinearity needs — an identity such as
-``\int 6 u_h u_{h,x} \phi_i = -3 \int u_h^2 \phi_i'`` pairs three basis functions and one
-derivative. The mass matrix alone would need only ``2p-1``.
+An `nq`-point Gauß-Legendre rule is exact to degree ``2 n_q - 1``, so for ``p \ge 1`` this
+is the smallest `nq` with ``2 n_q - 1 \ge 3p - 1``. For ``p = 0`` it returns `1` so
+piecewise-constant bases (such as degree-0 [`MSplineBasis`](@ref)) assemble cleanly. Degree
+``3p-1`` is what the *consistency* of a Galerkin discretisation of a quadratic nonlinearity
+needs — an identity such as ``\int 6 u_h u_{h,x} \phi_i = -3 \int u_h^2 \phi_i'`` pairs
+three basis functions and one derivative. Exact Gauß-Legendre assembly of the mass matrix
+alone requires degree ``2p``, which uses ``p + 1`` points per cell.
 
 What this rule is *not* needed for is antisymmetry. A bracket assembled in explicitly
 skew-symmetrised form is antisymmetric to the last bit at any `nq` and on any mesh; it is
 accuracy, not structure, that the quadrature buys.
 
 ```jldoctest
-julia> quadrature_order.(1:4)
-4-element Vector{Int64}:
+julia> quadrature_order.(0:4)
+5-element Vector{Int64}:
+ 1
  2
  3
  5
  6
 ```
 """
-quadrature_order(p::Integer) = cld(3p, 2)
+quadrature_order(p::Integer) = max(1, cld(3p, 2))
 
 """
     local_indices(b::AbstractBSplineBasis, cell)
@@ -51,6 +54,8 @@ function local_indices(b::RecombinedBSplineBasis, cell::Integer)
     b.firstcol[cell]:b.lastcol[cell]
 end
 
+local_indices(b::MSplineBasis, cell::Integer) = local_indices(parent(b), cell)
+
 @doc raw"""
     SplineQuadrature(basis; nq = quadrature_order(degree(basis)), dmax = 3)
 
@@ -58,10 +63,10 @@ The assembly table of an [`AbstractBSplineBasis`](@ref): its basis functions and
 derivatives tabulated at the global Gauß-Legendre quadrature points, together with the
 quadrature weights and the mass matrix.
 
-Any of the three bases serves — clamped, periodic or recombined. What differs between them is
-which functions are nonzero on a cell ([`local_indices`](@ref)) and which representation the
-mass matrix takes ([`mass_operator`](@ref)); the contractions below are the same in all three
-cases.
+Any [`AbstractBSplineBasis`](@ref) serves — clamped, periodic, recombined, or Curry–Schoenberg
+M-spline ([`MSplineBasis`](@ref)). What differs between them is which functions are nonzero on
+a cell ([`local_indices`](@ref)) and which representation the mass matrix takes
+([`mass_operator`](@ref)); the contractions below are the same in all cases.
 
 This is the one data structure every assembly here is built from. With `Φ[d+1][i,q]` the
 `d`-th derivative of ``\phi_i`` at the `q`-th quadrature point and `w` the weight vector,
@@ -252,10 +257,27 @@ meshwidth(q::SplineQuadrature) = meshwidth(q.basis)
 
 Base.eltype(::SplineQuadrature{T}) where {T} = T
 
+function _check_compatible_quadratures(q1::SplineQuadrature, q2::SplineQuadrature)
+    mesh(basis(q1)) == mesh(basis(q2)) || throw(ArgumentError(
+        "quadratures must share the same mesh for inter-basis assembly"))
+    q1.nq == q2.nq || throw(ArgumentError(
+        "quadratures must share the same quadrature order nq, got $(q1.nq) and $(q2.nq)"))
+    (length(q1.x) == length(q2.x) && q1.x == q2.x) || throw(ArgumentError(
+        "quadratures must share the same quadrature nodes for inter-basis assembly"))
+    (length(q1.w) == length(q2.w) && q1.w == q2.w) || throw(ArgumentError(
+        "quadratures must share the same quadrature weights for inter-basis assembly"))
+    return nothing
+end
+
 @doc raw"""
     mixed_matrix(q::SplineQuadrature, a, b)
+    mixed_matrix(q1::SplineQuadrature, q2::SplineQuadrature, a = 0, b = 0)
 
-The matrix ``\int_\Omega D^a \phi_k \, D^b \phi_l \, dx``.
+The matrix ``\int_\Omega D^a \phi^{(1)}_k \, D^b \phi^{(2)}_l \, dx``.
+
+When two quadratures `q1` and `q2` are given, they must share the same mesh, quadrature
+order `nq`, nodes, and weights; the result is a `SparseMatrixCSC{T, Int}` of size
+`(nbasis(q1), nbasis(q2))`.
 
 ```jldoctest
 julia> q = SplineQuadrature(PeriodicBSplineBasis(UniformMesh(16, 2π), 3));
@@ -273,6 +295,14 @@ function mixed_matrix(q::SplineQuadrature, a::Integer, b::Integer)
         A = basis_values(q, a) * Diagonal(q.w) * basis_values(q, b)'
         SparseMatrixCSC{eltype(q), Int}(A)
     end
+end
+
+function mixed_matrix(q1::SplineQuadrature{T}, q2::SplineQuadrature{T},
+        a::Integer = 0, b::Integer = 0) where {T}
+    q1 === q2 && return mixed_matrix(q1, a, b)
+    _check_compatible_quadratures(q1, q2)
+    A = basis_values(q1, a) * Diagonal(q1.w) * transpose(basis_values(q2, b))
+    return SparseMatrixCSC{T, Int}(A)
 end
 
 @doc raw"""
@@ -321,14 +351,26 @@ assemblies being circulant, so a check run only there confirms it for the wrong 
 """
 derivative_matrix(q::SplineQuadrature) = mixed_matrix(q, 0, 1)
 
+function _check_callable_weight(q::SplineQuadrature{T}, f) where {T}
+    if f isa Number || f isa AbstractArray || !applicable(f, zero(T))
+        throw(ArgumentError(
+            "weighted_matrix expects a callable or vector weight f, got $(typeof(f))"))
+    end
+    return nothing
+end
+
 @doc raw"""
     weighted_matrix(q::SplineQuadrature, f, a, b)
+    weighted_matrix(q1::SplineQuadrature, q2::SplineQuadrature, f, a = 0, b = 0)
 
-The matrix ``\int_\Omega f(x) \, D^a \phi_k \, D^b \phi_l \, dx``.
+The matrix ``\int_\Omega f(x) \, D^a \phi^{(1)}_k \, D^b \phi^{(2)}_l \, dx``.
 
 `f` may be a function of the coordinate, or a vector already sampled at
 [`quadrature_nodes`](@ref) — the second form is what a variable coefficient given as a
 spline expansion becomes, and it avoids resampling a field that is already in hand.
+
+When two quadratures `q1` and `q2` are given, they must share the same mesh, quadrature
+order `nq`, nodes, and weights.
 
 The element type is the promotion of the quadrature's with `f`'s, so a complex coefficient
 field gives a complex matrix — unlike [`mixed_matrix`](@ref), which carries no weight and
@@ -343,9 +385,13 @@ julia> size(A)
 (16, 16)
 ```
 """
-weighted_matrix(q::SplineQuadrature, f, a::Integer, b::Integer) = weighted_matrix(q, f.(q.x), a, b)
+function weighted_matrix(q::SplineQuadrature, f, a::Integer, b::Integer)
+    _check_callable_weight(q, f)
+    return weighted_matrix(q, f.(q.x), a, b)
+end
 
 function weighted_matrix(q::SplineQuadrature, f::AbstractVector, a::Integer, b::Integer)
+    Base.require_one_based_indexing(f)
     length(f) == length(q.x) || throw(DimensionMismatch(
         "the coefficient was sampled at $(length(f)) points but the quadrature has " *
         "$(length(q.x))"))
@@ -356,14 +402,40 @@ function weighted_matrix(q::SplineQuadrature, f::AbstractVector, a::Integer, b::
     basis_values(q, a) * Diagonal(f .* q.w) * basis_values(q, b)'
 end
 
+function weighted_matrix(q1::SplineQuadrature{T}, q2::SplineQuadrature{T},
+        f::AbstractVector, a::Integer = 0, b::Integer = 0) where {T}
+    q1 === q2 || _check_compatible_quadratures(q1, q2)
+    Base.require_one_based_indexing(f)
+    length(f) == length(q1.x) || throw(DimensionMismatch(
+        "the coefficient was sampled at $(length(f)) points but the quadrature has " *
+        "$(length(q1.x))"))
+    return basis_values(q1, a) * Diagonal(f .* q1.w) * transpose(basis_values(q2, b))
+end
+
+function weighted_matrix(q1::SplineQuadrature{T}, q2::SplineQuadrature{T},
+        f, a::Integer = 0, b::Integer = 0) where {T}
+    _check_callable_weight(q1, f)
+    q1 === q2 || _check_compatible_quadratures(q1, q2)
+    return weighted_matrix(q1, q2, f.(q1.x), a, b)
+end
+
+# Disambiguate `(q1::SplineQuadrature{T}, q2::SplineQuadrature{T}, f::Integer, a::Integer)`
+# against `weighted_matrix(q::SplineQuadrature, f, a::Integer, b::Integer)`.
+function weighted_matrix(q1::SplineQuadrature{T}, ::SplineQuadrature{T},
+        f::Integer, ::Integer) where {T}
+    _check_callable_weight(q1, f)
+end
+
 @doc raw"""
     basis_integrals(q::SplineQuadrature)
 
 The vector ``\int_\Omega \phi_i \, dx``.
 
 This is the gradient of the total mass ``C_0 = \int_\Omega u \, dx`` with respect to the
-degrees of freedom, and it equals ``\mathbb{M} \mathbf{1}`` because the basis is a partition of
-unity. It spans the kernel of the first discrete bracket, which is why the mass is a
+degrees of freedom. When the constant function ``1`` lies in the span of the basis with
+coefficient vector ``c``, it equals ``\mathbb{M} c`` up to roundoff (reducing to
+``\mathbb{M} \mathbf{1}`` when the basis forms a partition of unity). For a periodic primal
+basis, it spans the kernel of the first discrete bracket, which is why the mass is a
 Casimir there.
 
 Assembled once when the [`SplineQuadrature`](@ref) is built and returned by reference, as

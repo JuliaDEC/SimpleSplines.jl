@@ -22,8 +22,8 @@ import DomainSets: ClosedInterval, ProductDomain, leftendpoint, rightendpoint
 
 # extended rather than defined here, so that the packages of the ecosystem share one
 # generic function per accessor. `degree`, `nodes`, `nnodes` and `order` belong to
-# GeometricBase, `grid` to ContinuumArrays, and `nbasis` to CompactBasisFunctions,
-# whose `Basis` hierarchy the spline bases join.
+# GeometricBase, `grid` to ContinuumArrays, and `nbasis` to CompactBasisFunctions.
+# `Basis` from CompactBasisFunctions is re-exported for downstream compatibility.
 import GeometricBase: basis, degree, nnodes, nodes, order
 import CompactBasisFunctions: Basis, nbasis
 
@@ -46,7 +46,8 @@ export boundary_conditions, constraint_coefficients, nconstraints, constraint_or
 
 include("boundary.jl")
 
-export AbstractBSplineBasis, BSplineBasis, PeriodicBSplineBasis
+export AbstractSplineBasis, AbstractBSplineBasis, BSplineBasis, PeriodicBSplineBasis,
+       MSplineBasis
 export BSplineDerivative, PeriodicBSplineDerivative
 export knotvector, evaluate, evaluate!, evaluate_all, evaluate_all!, mesh
 export boundary, basis_index, findcell, local_width, polynomial_reproduction
@@ -83,5 +84,9 @@ include("polar.jl")
 export Spline, SplineDerivative, coefficients, derivative
 
 include("spline.jl")
+
+export DeRhamComplex, project_0form, project_1form, project_2form
+
+include("derham.jl")
 
 end

@@ -372,8 +372,8 @@ Neither number is a statement about the disk. What the free space reproduces *th
 is a property of the pole triangle rather than of either axis. `scripts/polar_continuity.jl`
 and `scripts/polar_approximation_order.jl` measure it.
 
-**There is no `weighted_matrix` for the parent [`TensorProductQuadrature`](@ref)**, because a
-non-separable coefficient does not factorise per axis and the parent holds only the
-one-dimensional tabulations — but here it does not matter: the polar tabulation is already one
-flat sparse table over the whole grid, so [`weighted_matrix`](@ref) takes any coefficient at
-all.
+**On the parent [`TensorProductQuadrature`](@ref), [`weighted_matrix`](@ref) forms the
+Kronecker product of the one-dimensional tabulations on demand**, because a non-separable
+coefficient does not factorise per axis — whereas here the polar tabulation is already one
+flat sparse table over the whole grid, so [`weighted_matrix`](@ref) takes any coefficient
+directly without forming a Kronecker product.

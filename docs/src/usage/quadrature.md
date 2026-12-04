@@ -30,9 +30,10 @@ using SparseArrays
 SplineQuadrature(basis; nq = quadrature_order(degree(basis)), dmax = 3)
 ```
 
-Any of the three bases serves. What differs between them is which functions are nonzero on a
-cell ([`local_indices`](@ref)) and which representation the mass matrix takes
-([`mass_operator`](@ref)); the contractions are identical.
+Any [`AbstractBSplineBasis`](@ref) serves — clamped, periodic, recombined, or M-spline. What
+differs between them is which functions are nonzero on a cell ([`local_indices`](@ref)) and
+which representation the mass matrix takes ([`mass_operator`](@ref)); the contractions are
+identical.
 
 ```@example asm
 b = BSplineBasis(UniformMesh(16, 0 .. 2π), 3, Periodic())
@@ -41,8 +42,8 @@ nbasis(q), degree(q), ncells(q), length(quadrature_nodes(q))
 ```
 
   - **`nq`** is the number of quadrature points per cell. The default,
-    [`quadrature_order`](@ref)`(p) = ⌈3p/2⌉`, integrates degree ``3p-1`` exactly — see
-    [Choosing `nq`](@ref choosing-nq) below.
+    [`quadrature_order`](@ref)`(p) = max(1, ⌈3p/2⌉)`, integrates degree ``3p-1`` exactly for
+    ``p \ge 1`` (and returns `1` for ``p = 0``) — see [Choosing `nq`](@ref choosing-nq) below.
   - **`dmax`** is the highest derivative order tabulated. Three is what a third-order operator
     needs after one integration by parts. Asking [`basis_values`](@ref) for more is an error
     naming the fix.

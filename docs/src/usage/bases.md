@@ -4,8 +4,9 @@ CurrentModule = SimpleSplines
 
 # [Bases](@id usage-bases)
 
-Three concrete bases implement [`AbstractBSplineBasis`](@ref), and which one you get is
-decided by the boundary condition rather than chosen by name.
+Three primal B-spline bases implement [`AbstractBSplineBasis`](@ref) (alongside
+[`MSplineBasis`](@ref) for Curry–Schoenberg derivative B-splines), and which primal basis you
+get is decided by the boundary condition rather than chosen by name.
 
 ```@example bases
 using SimpleSplines
