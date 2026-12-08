@@ -5,6 +5,18 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Bug Fixes
+
+- The two JET checks of `_build_projector_1d` in `test/quality/jet.jl` pass on Julia 1.14
+  and later. They passed the element type as `Type{Float64}`. From Julia 1.14 on, a call
+  with `Float64` specialises on `Core.TypeEgal{Float64}`, and `Type{Float64}` names a wider
+  signature that no call compiles, on which inference loses the result of
+  `gauss_legendre_nodes` and `gauss_legendre_weights`. The checks now pass
+  `Core.Typeof(Float64)`, the signature of a real call on every version. The source does
+  not change: a call with `Float64` is free of runtime dispatch on 1.12, 1.13 and 1.14.
+
 ## [0.6.0] — 2026-12-04
 
 ### Breaking Changes

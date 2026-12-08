@@ -131,11 +131,14 @@ if isdefined(JET, :JET_AVAILABLE) ? JET.JET_AVAILABLE : JET.JET_LOADABLE
     m_dir_jet = MSplineBasis(b_dir_jet)
     b_per_jet = BSplineBasis(m8, 2, Periodic())
     m_per_jet = MSplineBasis(b_per_jet)
+    # `Core.Typeof(Float64)` is the argument type of a call that passes `Float64`:
+    # `Type{Float64}` up to Julia 1.13, `Core.TypeEgal{Float64}` from 1.14 on. A literal
+    # `Type{Float64}` on 1.14 names a wider signature that no call compiles.
     @test isempty(JET.get_reports(JET.report_opt(SimpleSplines._build_projector_1d,
-        (typeof(b_dir_jet), typeof(m_dir_jet), Int, Type{Float64});
+        (typeof(b_dir_jet), typeof(m_dir_jet), Int, Core.Typeof(Float64));
         target_modules = (SimpleSplines,))))
     @test isempty(JET.get_reports(JET.report_opt(SimpleSplines._build_projector_1d,
-        (typeof(b_per_jet), typeof(m_per_jet), Int, Type{Float64});
+        (typeof(b_per_jet), typeof(m_per_jet), Int, Core.Typeof(Float64));
         target_modules = (SimpleSplines,))))
     @test isempty(JET.get_reports(JET.report_opt(
         (b0, m1, nq) -> SimpleSplines._build_projector_1d(b0, m1, nq, Float64),
