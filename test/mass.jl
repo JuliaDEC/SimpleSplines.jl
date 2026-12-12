@@ -326,13 +326,10 @@ Random.seed!(0x2f7a91c4)
         end
     end
 
-    @testset "$(rpad("a non-contiguous argument is solved, not misread",76))" begin
-        # LAPACK's banded solve and FFTW's plans address their argument as contiguous memory.
-        # A stride-2 view handed to either must still give the solution, and must leave the
-        # entries of the parent that the view skips alone. The baseline is a dense solve, not
-        # the contiguous path of the same operator.
-        n = 34
-        cases = Any[]
+    # Every operator kind -- banded, circulant, factorised and deflated -- with the dense solve
+    # that the next two testsets take as the baseline, not the contiguous path of the same
+    # operator.
+    cases = let n = 34, cases = Any[]
         for b in (BSplineBasis(UniformMesh(n, 0 .. 1), 3, Dirichlet()),
             BSplineBasis(GradedMesh(n, 0 .. 1), 2),
             PeriodicBSplineBasis(UniformMesh(n, 2π), 3),
@@ -347,7 +344,13 @@ Random.seed!(0x2f7a91c4)
             push!(cases, (mass_operator(S, b; kernel = :project),
                 x -> shifted \ (x .- sum(x) / n)))
         end
+        cases
+    end
 
+    @testset "$(rpad("a non-contiguous argument is solved, not misread",76))" begin
+        # LAPACK's banded solve and FFTW's plans address their argument as contiguous memory.
+        # A stride-2 view handed to either must still give the solution, and must leave the
+        # entries of the parent that the view skips alone.
         sentinel = 7.0
         function strided(v)
             w = fill(sentinel, 2length(v))
@@ -394,6 +397,45 @@ Random.seed!(0x2f7a91c4)
                     strided(x[1:(N - 1)]))
             end
         end
+    end
+
+    @testset "$(rpad("a contiguous argument of another element type is solved",76))" begin
+        # A contiguous argument of another element type is not one the FFT plans or LAPACK
+        # take. The circulant solve converts it through the operator's buffer; the banded one
+        # converts a right-hand side into the result and solves a result of another type by
+        # the generic triangular solve; the factorised one solves in a `Float64` array it
+        # allocates. That triangular solve rounds every step to `Float32`, so each result is
+        # the `Float64` solve to a few `Float32` rounding errors, not to one.
+        for (op, solve) in cases
+            N = size(op, 1)
+            x32 = Float32.(randn(N))
+            expected = solve(Float64.(x32))
+            for (y, x) in ((zeros(Float32, N), x32), (zeros(N), x32),
+                (zeros(Float32, N), Float64.(x32)))
+                @test isapprox(mass_solve!(y, op, x), expected; rtol = 8 * eps(Float32))
+            end
+            y = zeros(Float32, N)
+            if !(op isa FactorizedMass)
+                mass_solve!(y, op, x32)
+                @test (@allocated mass_solve!(y, op, x32)) == 0
+            end
+
+            # the circulant solve broadcasts into and out of its buffer, which would expand a
+            # one-entry argument to length N; the length check refuses it instead
+            if op isa CirculantMass
+                @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected" mass_solve!(
+                    y, op, Float32[2])
+                @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected" mass_solve!(
+                    zeros(N), op, view([2.0, 7.0], 1:2:1))
+                @test_throws r"^DimensionMismatch: mass_solve!: y has length 1, expected" mass_solve!(
+                    zeros(Float32, 1), op, x32)
+            end
+        end
+
+        # with n = 1, the one-entry result of the inverse transform would fill a longer result
+        op1 = CirculantMass(ones(1, 1), 1)
+        @test_throws r"^DimensionMismatch: mass_solve!: y has length 4, expected 1" mass_solve!(
+            zeros(Float32, 4), op1, [2.0])
     end
 
     @testset "$(rpad("accessors and errors",76))" begin
