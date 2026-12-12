@@ -7,6 +7,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### New Features
+
+- **`CyclicBandedLU`** factorises a matrix that is banded modulo ``n``, the pattern of every
+  assembly on a periodic basis, by an LU without pivoting: a banded LU of the leading
+  ``(n - k) \times (n - k)`` block and a dense ``k \times k`` Schur complement for the
+  corners. The factorisation costs ``O(nk^2)`` and a solve ``O(nk)``, both in the element type
+  of the matrix. `lu!(F, A)` refactorises in place, and `ldiv!` solves a vector or a matrix of
+  right-hand sides in place; neither allocates. It is meant for the complex matrices
+  ``M + cV`` of a midpoint Padé or Crank–Nicolson substep: with ``M`` symmetric positive
+  definite and ``V`` real symmetric, their leading blocks are nonsingular whenever
+  ``\operatorname{Im} c \ne 0``. A zero or non-finite pivot, or an entry outside the cyclic
+  band, throws.
+
+  `scripts/cyclic_banded_lu_cost.jl` compares one refactorisation and one solve with eight
+  right-hand sides against UMFPACK's `lu!` and `ldiv!` on a reused factorisation (cubic
+  splines, uniform mesh; Julia 1.13.5, one BLAS thread, one cold run on a machine with a load
+  average between 40 and 90, medians):
+
+  | n | UMFPACK, ComplexF64 | `CyclicBandedLU`, ComplexF64 | `CyclicBandedLU`, ComplexF32 |
+  |--:|:--|:--|:--|
+  | 64 | 34–90 µs, 140 KB | 17 µs, 0 B | 17 µs, 0 B |
+  | 256 | 122 µs, 417 KB | 70 µs, 0 B | 72 µs, 0 B |
+  | 1024 | 488–508 µs, 1.5 MB | 293 µs, 0 B | 284 µs, 0 B |
+
+  The UMFPACK ranges are its ComplexF64 solves of the Float32 and the Float64 matrices. The
+  backward error is below `0.35 eps(T)` in both element types.
+
 ### Bug Fixes
 
 - The two JET checks of `_build_projector_1d` in `test/quality/jet.jl` pass on Julia 1.14
