@@ -9,6 +9,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Bug Fixes
 
+- **A periodic basis on a uniform mesh assembles circulant matrices at any resolution.**
+  `SplineQuadrature` of a `PeriodicBSplineBasis` or a periodic `MSplineBasis` on a
+  `UniformMesh` gives every cell the width of the mesh and tabulates the basis functions once,
+  on unit cells at the origin, where every knot is exact. Before, it evaluated them at the
+  rounded nodes of each cell, and the rounded breakpoints made the cells differ in width by
+  ``\varepsilon |x| / h`` of the mesh width. The assembly was then circulant only to about
+  ``n \varepsilon``: in `Float32` on ``[0, 2\pi]`` at ``n = 4096`` and degree 2, an
+  eigenvalue of the stiffness matrix was off by up to 1403 ``\varepsilon`` of the largest one;
+  now every eigenvalue is within ``0.5 \log_2 n`` ``\varepsilon`` of its value in wider
+  precision, for degrees 1 to 5 and ``n`` up to 16384 (4096 in `Float64`)
+  (`scripts/circulant_eigenvalue_noise.jl`). This closes known issue
+  K5: a `Float32` periodic basis on a narrow uniform mesh far from zero, such as
+  `UniformMesh(28, -46.660625f0 .. -46.447563f0)`, builds. In the 1000-span sweep of K5,
+  17 `Float32` meshes threw before and none throws now.
+- **A `CirculantMass` treats an eigenvalue as zero below `2 log₂(2n) eps(T)` of the largest,
+  not below `n eps(T)`.** The bound sits five times above the rounding measured on the new
+  assembly. A `Float32` deflated stiffness matrix (`kernel = :project`) on ``[0, 2\pi]`` now
+  builds at fine resolutions where its smallest nonzero eigenvalue is above that bound: degree
+  1 at ``n = 512``, degree 3 at ``n = 1024`` and degree 2 at ``n = 2048``, which were refused
+  as "singular beyond the constants". Degree 1 at ``n = 16384``, where that eigenvalue is
+  0.3 ``\varepsilon`` of the largest, is still refused.
 - **A `CirculantMass` solves an argument of another real floating-point element type.**
   `mass_solve!`, `ldiv!` and `\` passed a contiguous right-hand side or result straight to the
   FFT plans, which take only arrays of the operator's own element type, so a `Float32` vector
@@ -25,6 +46,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of the operator's own element type and the wrong length raised FFTW's `ArgumentError` before;
   a caller that catches that `ArgumentError` catches the `DimensionMismatch` instead. The check
   also covers an argument of another element type, which the entry above now accepts.
+
+### Changed
+
+- On a periodic basis on a `UniformMesh`, the quadrature nodes and weights and every matrix
+  that `SplineQuadrature` assembles differ from those of 0.6.1 by rounding. Bounded bases and
+  other meshes are unchanged.
+- Building a `SplineQuadrature` on a periodic uniform mesh is faster, because the basis is
+  evaluated on one cell rather than on every cell: 1.60 ms → 0.33 ms at ``n = 256``, ``p = 3``;
+  23.8 ms → 3.2 ms at ``n = 4096``, ``p = 3``; 202 ms → 7.2 ms at ``n = 4096``, ``p = 5``
+  (`Float64`, BenchmarkTools median, Julia 1.13.5, one cold process each for the base commit
+  1ee5642 and this change, load average about 5).
 
 ## [0.6.1] — 2026-12-12
 

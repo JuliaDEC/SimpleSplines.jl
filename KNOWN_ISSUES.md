@@ -15,23 +15,6 @@
 
 ## This package
 
-### K5 · `SplineQuadrature` refuses a `Float32` periodic basis on a narrow uniform mesh far from zero
-
-- **location:** `src/mass.jl`, the circulant check that raises `_not_circulant`
-- **evidence:** the rounded breakpoints of such a mesh are not equally spaced to the check's
-  tolerance `sqrt(eps(T))`, so the assembly is not circulant to it, and the constructor throws.
-  The cells of `UniformMesh(28, -46.660625f0 .. -46.447563f0)` vary in width by `5.0e-4` of
-  `meshwidth`, against `sqrt(eps(Float32)) = 3.5e-4`; there `eps(Float32) |a| / h = 7.3e-4`.
-  `SplineQuadrature(PeriodicBSplineBasis(UniformMesh(28, -46.660625f0 .. -46.447563f0), 1))` throws,
-  on `a204d86` and on #39 alike: "the mass matrix assembled with nq = 2 points per cell is not
-  usable for a degree-1 basis on 28 cells: the mass matrix is not circulant to a relative tolerance
-  of 0.00034526698; a CirculantMass is only valid on a uniform mesh. Use nq ≥ 2 for an exact mass
-  matrix, or at least nq ≥ 2". Its advice names the `nq` already in use. Over 1000 spans drawn by
-  `random_span` of `test/helpers/meshes.jl` (`Xoshiro(20261031)`, `n ∈ 4:32`, `p ∈ 1:3`), 17
-  `Float32` spans throw on #39 and no `Float64` span does.
-- **kind:** defect
-- **found:** 2026-10-31; older than #39
-
 ### K9 · `evaluate!` on a `TensorProductBasis` takes buffers of one type only
 
 - **location:** `src/tensorproduct.jl`, `evaluate!(bufs, B::TensorProductBasis, û, x, d)`

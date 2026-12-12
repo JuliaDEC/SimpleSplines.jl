@@ -1,6 +1,7 @@
 using SimpleSplines
 using LinearAlgebra
 using Random
+using SparseArrays
 using Test
 
 # a fixed seed, so that a failure on some random coefficients is reproducible
@@ -43,6 +44,60 @@ include("helpers/meshes.jl")
             end
         end
         @test_throws ArgumentError basis_values(q, 4)
+
+        # On a uniform mesh the table holds the values of the translates at the exact nodes,
+        # where `evaluate` reads the rounded ones. The two differ by the next derivative,
+        # at most 2^(d+1) h^-(d+1) for a cardinal B-spline and 1/h more for an M-spline, over
+        # a position error of a few eps |x|.
+        for b in (PeriodicBSplineBasis(UniformMesh(12, 2π), 3),
+            MSplineBasis(UniformMesh(12, 2π), 3, Periodic()))
+            q = SplineQuadrature(b)
+            x = quadrature_nodes(q)
+            h = meshwidth(b)
+            for d in 0:3
+                Φ = basis_values(q, d)
+                atol = 2^(d + 1) * h^-(d + 1) * (b isa MSplineBasis ? 1 / h : 1) * 4eps(2π)
+                @test maximum(abs(Φ[j, r] - evaluate(b, j, x[r], d))
+                for j in 1:nbasis(b), r in eachindex(x)) ≤ atol
+            end
+        end
+    end
+
+    @testset "$(rpad("a uniform periodic assembly is circulant at any resolution",76))" begin
+        # The functions of a periodic basis on a uniform mesh are translates of one cardinal
+        # spline, so every entry of a constant-coefficient matrix equals the entry of the first
+        # column on its diagonal. Each entry is a sum of at most (p+1) nq products of a
+        # weight and two table values, which takes fewer than m = (p+1) nq + 2 roundings, so
+        # two computed entries that are equal in exact arithmetic differ by at most m eps times
+        # the sum of their absolute terms. The absolute terms are the same contraction with |Φ|.
+        for T in (Float32, Float64), p in 1:5, n in (64, 1024, 4096),
+            (a, b) in ((0.0, 2π), (-46.660625, -46.447563)),
+            kind in (PeriodicBSplineBasis, MSplineBasis)
+            um = UniformMesh(n, T(a) .. T(b))
+            q = SplineQuadrature(kind === MSplineBasis ? MSplineBasis(um, p, Periodic()) :
+                                 PeriodicBSplineBasis(um, p))
+            m = (p + 1) * q.nq + 2
+            W = Diagonal(quadrature_weights(q))
+            for (da, db) in ((0, 0), (1, 1), (0, 1))
+                A = mixed_matrix(q, da, db)
+                B = abs.(basis_values(q, da)) * W * abs.(basis_values(q, db))'
+                a1, b1 = Vector(A[:, 1]), Vector(B[:, 1])
+                # the same pattern in every column, so only stored entries need comparing
+                @test nnz(A) == n * nnz(A[:, 1])
+                worst = zero(T)
+                for (i, j, v) in zip(findnz(A)...)
+                    k = mod1(i - j + 1, n)
+                    bound = m * eps(T) * (B[i, j] + b1[k])
+                    worst = max(worst, abs(v - a1[k]) / bound)
+                end
+                @test worst ≤ 1
+            end
+        end
+
+        # A Float32 mesh far from zero is circulant too, and its mass operator builds.
+        q = SplineQuadrature(PeriodicBSplineBasis(
+            UniformMesh(28, -46.660625f0 .. -46.447563f0), 1))
+        @test mass_operator(q) isa CirculantMass{Float32}
     end
 
     @testset "$(rpad("mass matrix",76))" begin
