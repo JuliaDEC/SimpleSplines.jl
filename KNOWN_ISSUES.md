@@ -32,19 +32,6 @@
 - **kind:** defect
 - **found:** 2026-10-31; older than #39
 
-### K7 · `l2_projection!` into a `Float32` array fails on a `Float64` periodic quadrature
-
-- **location:** `src/tensorproduct.jl`, `l2_projection!`, and the FFT solve of `CirculantMass`
-- **evidence:** with `B = BSplineBasis(UniformMesh(8, 0.0 .. 1.0), 3, Periodic()) ⊗
-  BSplineBasis(UniformMesh(8, -1.0 .. 2.0), 3)` and `q = TensorProductQuadrature(B)`,
-  `l2_projection!(zeros(Float32, size(B)...), q, ones(quadrature_grid_size(q)...))` raises
-  `MethodError: no method matching mul!(::Vector{ComplexF64}, ::FFTW.rFFTWPlan{Float64, -1,
-  false, 1, Tuple{Int64}}, ::Vector{Float32}, ::Bool, …`, on `cb82e6f` and on the branch that
-  adds caller-held workspaces alike: the `Float64` plan of the periodic factor does not take a
-  `Float32` vector.
-- **kind:** defect
-- **found:** 2026-11-02; older than `cb82e6f`
-
 ### K9 · `evaluate!` on a `TensorProductBasis` takes buffers of one type only
 
 - **location:** `src/tensorproduct.jl`, `evaluate!(bufs, B::TensorProductBasis, û, x, d)`

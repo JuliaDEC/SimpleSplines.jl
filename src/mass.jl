@@ -585,15 +585,17 @@ function mass_solve!(y::AbstractVector, op::BandedMass{T}, x::AbstractVector) wh
     return y
 end
 
-function mass_solve!(y::AbstractVector, op::CirculantMass, x::AbstractVector)
-    if _contiguous(x)
+# The plans take only arrays of the operator's own element type, so an argument of another
+# one goes through `rbuf` as a strided one does.
+function mass_solve!(y::AbstractVector, op::CirculantMass{T}, x::AbstractVector) where {T}
+    if _contiguous(x) && eltype(x) === T
         mul!(op.buf, op.plan, x)
     else
         op.rbuf .= x
         mul!(op.buf, op.plan, op.rbuf)
     end
     op.buf .*= op.ĉ⁻¹
-    if _contiguous(y)
+    if _contiguous(y) && eltype(y) === T
         mul!(y, op.iplan, op.buf)
     else
         y .= mul!(op.rbuf, op.iplan, op.buf)

@@ -394,6 +394,24 @@ Random.seed!(0x2f7a91c4)
                     strided(x[1:(N - 1)]))
             end
         end
+
+        # A contiguous argument of another element type is not one the FFT plans or LAPACK
+        # take, so it is converted, through the operator's buffer, rather than passed on. The
+        # solve runs in `Float64`, so a `Float32` result is the exact one rounded once.
+        for (op, solve) in cases
+            N = size(op, 1)
+            x32 = Float32.(randn(N))
+            expected = solve(Float64.(x32))
+            for (y, x) in ((zeros(Float32, N), x32), (zeros(N), x32),
+                (zeros(Float32, N), Float64.(x32)))
+                @test isapprox(mass_solve!(y, op, x), expected; rtol = 8 * eps(Float32))
+            end
+            y = zeros(Float32, N)
+            if !(op isa FactorizedMass)
+                mass_solve!(y, op, x32)
+                @test (@allocated mass_solve!(y, op, x32)) == 0
+            end
+        end
     end
 
     @testset "$(rpad("accessors and errors",76))" begin
