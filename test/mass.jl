@@ -287,10 +287,10 @@ Random.seed!(0x2f7a91c4)
 
     @testset "$(rpad("a matrix circulant only to rounding keeps a cutoff above its defect",76))" begin
         # A stiffness matrix assembled on a GeneralMesh with the breakpoints of a UniformMesh
-        # is circulant to rounding, not to eps: its cells differ in width by rounding, and its
-        # zero eigenvalue comes out of the transform at up to several hundred eps of the
-        # largest, above the transform cutoff `2 log₂(2n) eps`. The cutoff must therefore not
-        # fall below the distance of the matrix from the circulant of its first column.
+        # is circulant to rounding, not to eps: its cells differ in width by rounding, and it
+        # lies 69 eps of the largest eigenvalue or more from the circulant of its first column.
+        # An eigenvalue of that circulant below the distance can belong to a singular matrix,
+        # so the cutoff must not fall below it.
         #
         # The independent reference: E = S - C(S[:, 1]), built sparse from the column, and its
         # Hölder bound sqrt(‖E‖₁ ‖E‖∞) ≥ ‖E‖₂; the eigenvalues of C as cosine sums.
@@ -331,6 +331,13 @@ Random.seed!(0x2f7a91c4)
             catch e
                 e
             end
+            # the sparse check returns the reference defect, up to the order of its sums over
+            # the 2p + 1 diagonals
+            circulant = !(op isa ArgumentError &&
+                          startswith(op.msg, "the mass matrix is not circulant"))
+            circulant && @test isapprox(
+                SimpleSplines._check_circulant(S, Vector(S[:, 1]), n, sqrt(eps(T))), δ;
+                rtol = 8 * (2p + 1) * eps(T))
             # the operator computes its eigenvalues and its defect in T, so the comparisons of
             # the verdict with the reference allow a factor of 2
             if op isa CirculantMass
@@ -360,6 +367,30 @@ Random.seed!(0x2f7a91c4)
         @test_throws r"^ArgumentError: the circulant mass matrix has a zero eigenvalue" CirculantMass(
             Matrix(S), 1024)
         @test CirculantMass(Matrix(S), 1024; kernel = :project) isa CirculantMass
+        @test isapprox(
+            SimpleSplines._check_circulant(Matrix(S), Vector(S[:, 1]), 1024,
+                sqrt(eps())),
+            circulant_defect(S, 1024); rtol = 24 * eps())
+
+        # A singular matrix whose constant eigenvalue sits above the rounding cutoff: the own
+        # linear assembly with δ = 100 eps of the largest eigenvalue moved within row 2. The
+        # row sums stay zero, so the constants are still in the kernel, but the first column
+        # gains δ, and the transform sees |ĉ₀| = δ. The defect sees the move and refuses it.
+        for T in (Float64, Float32)
+            n = 256
+            M = stiffness_matrix(SplineQuadrature(
+                PeriodicBSplineBasis(UniformMesh(n, zero(T) .. T(2π)), 1)))
+            δ = 100 * eps(T) * maximum(circulant_eigenvalues(M, n))
+            M[2, 1] += δ
+            M[2, 3] -= δ
+            @test maximum(abs, M * ones(T, n)) ≤
+                  8 * eps(T) * maximum(circulant_eigenvalues(M, n))
+            # the premise: the constant mode is above the rounding cutoff alone
+            @test circulant_eigenvalues(M, n)[1] >
+                  2 * log2(2n) * eps(T) * maximum(circulant_eigenvalues(M, n))
+            @test_throws r"^ArgumentError: the circulant mass matrix has a zero eigenvalue" CirculantMass(
+                M, n)
+        end
 
         # On the package's own assembly, the sparse defect counts the stored small entries
         # of a degree-5 column once, as the dense one does, and stays below the rounding

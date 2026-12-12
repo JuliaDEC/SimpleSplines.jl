@@ -12,8 +12,8 @@
 # Printed, in units of eps(T) max|ĉ|: the largest defect of the first family, and for each
 # matrix of the second its defect, its constant eigenvalue |ĉ₀| and the rounding cutoff. The
 # first family stays below 2 for every n, so below the cutoff, which is at least 10. The second
-# has a defect of 75 or more, above |ĉ₀| in every case, so the cutoff `max(rounding, defect)`
-# refuses its zero eigenvalue.
+# has a defect of 69 or more, above |ĉ₀| and above the rounding cutoff in every case, so the
+# defect decides its cutoff `max(rounding, defect)`.
 #
 # Run: julia --project=. scripts/circulant_defect_margin.jl
 

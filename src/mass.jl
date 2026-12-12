@@ -440,7 +440,7 @@ end
 # transform sees only that circulant, and every singular value of `M` lies within `defect` of
 # one of its eigenvalues, so an eigenvalue below `defect` may belong to a singular `M`. A
 # matrix circulant only to rounding, such as an assembly on a `GeneralMesh` with uniform
-# breakpoints, has a defect of 75 eps of the largest eigenvalue or more; the package's own
+# breakpoints, has a defect of 69 eps of the largest eigenvalue or more; the package's own
 # uniform assembly has one below 2 eps, and keeps the first bound
 # (`scripts/circulant_defect_margin.jl`). Below the cutoff, an eigenvalue is not
 # distinguishable from zero, for any matrix that reaches this function.
@@ -460,8 +460,8 @@ function _reciprocal_eigenvalues(ĉ::Vector{Complex{T}}, n::Int, kernel, defect:
             "matrix has eigenvalue $(abs(ĉ[1])); its kernel is not what the projection " *
             "assumes"))
         all(x -> abs(x) > tol, @view ĉ[2:end]) || throw(ArgumentError(
-            "the matrix is singular beyond the constants: a second mode of the transform " *
-            "vanishes as well"))
+            "the matrix is singular beyond the constants, or not distinguishable from such a " *
+            "matrix: a second mode of the transform is below the cutoff as well"))
         return [i == 1 ? zero(z) : inv(z) for (i, z) in enumerate(ĉ)]
     end
     throw(_not_a_kernel_mode(kernel))

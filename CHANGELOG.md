@@ -31,19 +31,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   difference, and the cutoff is never below it: an eigenvalue of the circulant under that
   bound can belong to a singular matrix. The package's own uniform assembly lies within 2
   ``\varepsilon`` of the largest eigenvalue, so the lower bound applies to it. A matrix that is
-  circulant only to rounding keeps a higher cutoff: a periodic stiffness matrix assembled on a
-  `GeneralMesh` with the breakpoints of a `UniformMesh` lies 75 ``\varepsilon`` or more away,
-  above its zero eigenvalue, so `kernel = :reject` refuses it as singular, or in one case
-  (`Float32`, degree 2, ``n = 4096``) already as not circulant. `kernel = :project` deflates its
-  constants, or refuses it as singular beyond the constants where a nonconstant
-  eigenvalue is under the bound as well, as in `Float32` from ``n = 1024``
-  (`scripts/circulant_defect_margin.jl`). A
-  `CirculantMass` built from a first column is circulant by construction and keeps the lower
-  bound. A `Float32` deflated stiffness matrix (`kernel = :project`) on ``[0, 2\pi]`` now
-  builds at fine resolutions where its smallest nonzero eigenvalue is above that bound: degree
-  1 at ``n = 512``, degree 3 at ``n = 1024`` and degree 2 at ``n = 2048``, which were refused
-  as "singular beyond the constants". Degree 1 at ``n = 16384``, where that eigenvalue is
-  0.3 ``\varepsilon`` of the largest, is still refused.
+  circulant only to rounding keeps a higher cutoff. A periodic stiffness matrix assembled on a
+  `GeneralMesh` with the breakpoints of a `UniformMesh` (degrees 1 to 3, ``n`` from 256 to
+  4096) lies 69 ``\varepsilon`` to 5680 ``\varepsilon`` away, and its zero eigenvalue is at
+  most 0.9 ``\varepsilon`` of the largest, under the rounding bound of 18 to 26
+  ``\varepsilon`` as well. So `kernel = :reject` refuses it as having a zero eigenvalue by
+  either bound, or in one case (`Float32`, degree 2, ``n = 4096``) as not circulant.
+  `kernel = :project` deflates its constants for every `Float64` case and for `Float32` at
+  ``n = 256``. In `Float32` it refuses degrees 1 to 3 at ``n = 1024`` and degrees 1 and 3 at
+  ``n = 4096`` as "singular beyond the constants", though they are not:
+  the smallest nonconstant eigenvalue (79 to 293 ``\varepsilon`` at ``n = 1024``) is under the
+  defect bound (314 to 975 ``\varepsilon``), so it cannot be told from zero
+  (`scripts/circulant_defect_margin.jl`). The defect bound decides where the rounding bound
+  would accept a singular matrix: the degree-1 periodic stiffness matrix at
+  ``n = 256`` on ``[0, 2\pi]``, with 100 ``\varepsilon`` of the largest eigenvalue added to
+  `M[2, 1]` and subtracted from `M[2, 3]`, keeps its row sums at zero, so it is singular, but
+  its first column gains that amount, so the zero eigenvalue is 100 ``\varepsilon`` and
+  above the rounding bound of 18. Its defect is 141 ``\varepsilon``, and `kernel = :reject`
+  refuses it; under the rounding bound alone `CirculantMass(M, n)` accepts it, in `Float64`
+  and in `Float32`. A `CirculantMass` built from a first column is circulant by construction
+  and keeps the lower bound. A `Float32` deflated stiffness matrix (`kernel = :project`) on
+  ``[0, 2\pi]`` now builds at fine resolutions where its smallest nonzero eigenvalue is above
+  that bound: degree 1 at ``n = 512``, degree 3 at ``n = 1024`` and degree 2 at ``n = 2048``,
+  which were refused as "singular beyond the constants". Degree 1 at ``n = 16384``, where
+  that eigenvalue is 0.3 ``\varepsilon`` of the largest, is still refused.
 - **A `CirculantMass` solves an argument of another real floating-point element type.**
   `mass_solve!`, `ldiv!` and `\` passed a contiguous right-hand side or result straight to the
   FFT plans, which take only arrays of the operator's own element type, so a `Float32` vector
