@@ -91,14 +91,17 @@ function _basis_values(basis::AbstractBSplineBasis{T}, x::Vector{T}, dmax) where
     Is = Vector{Int}(undef, w * length(x))
     Js = Vector{Int}(undef, w * length(x))
     Vs = [Vector{T}(undef, w * length(x)) for _ in 0:dmax]
-    for (q, xq) in enumerate(x), d in 0:dmax
-
-        j₀ = evaluate_all!(v, basis, xq, d)
+    for (q, xq) in enumerate(x)
+        e = (q - 1) * w
+        # The block of a node is that of its cell, the same for every derivative order.
+        j₀ = evaluate_all!(v, basis, xq, 0)
         for t in 1:w
-            e = (q - 1) * w + t
-            Is[e] = basis_index(basis, j₀ + t - 1)
-            Js[e] = q
-            Vs[d + 1][e] = v[t]
+            Is[e + t] = basis_index(basis, j₀ + t - 1)
+            Js[e + t] = q
+        end
+        for d in 0:dmax
+            d == 0 || evaluate_all!(v, basis, xq, d)
+            copyto!(Vs[d + 1], e + 1, v, 1, w)
         end
     end
     return [sparse(Is, Js, V, nbasis(basis), length(x)) for V in Vs]
