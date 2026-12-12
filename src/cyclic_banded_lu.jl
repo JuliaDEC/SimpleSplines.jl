@@ -214,6 +214,14 @@ function _factorize!(F::CyclicBandedLU{T}) where {T}
     return F
 end
 
+# `ldiv!` takes a strided argument only: a wider one is ambiguous with the `ldiv!` methods that
+# ArrayLayouts defines on `Factorization`. LinearAlgebra's `\` copies its argument with
+# `similar`, which keeps a sparse array sparse, so a sparse right-hand side is made dense here,
+# as the solution is in any case.
+function Base.:\(F::CyclicBandedLU, B::SparseArrays.AbstractSparseVecOrMat)
+    return ldiv!(F, Array{float(promote_type(eltype(F), eltype(B)))}(B))
+end
+
 function LinearAlgebra.ldiv!(F::CyclicBandedLU, B::StridedVecOrMat)
     Base.require_one_based_indexing(B)
     size(B, 1) == F.n || throw(DimensionMismatch(

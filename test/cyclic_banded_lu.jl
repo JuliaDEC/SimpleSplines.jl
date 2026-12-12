@@ -80,6 +80,26 @@ end
         @test Z ≈ X rtol = 8 * eps()
     end
 
+    @testset "$(rpad("a sparse right-hand side gives a dense solution",76))" begin
+        A = pade_matrix(Float64, 48, 3, GradedMesh)
+        F = CyclicBandedLU(A)
+        b = sparsevec([3, 20, 41], ComplexF64[1.5, -2.0im, 0.7 + 0.2im], 48)
+        x = F \ b
+        @test x isa Vector{ComplexF64}
+        @test backward_error(A, x, Vector(b), Float64) ≤ 14
+        B = sprandn(48, 3, 0.2)
+        X = F \ B
+        @test X isa Matrix{ComplexF64}
+        @test backward_error(A, X, Matrix(B), Float64) ≤ 14
+        # a real factorisation and a complex right-hand side: the solution is complex
+        M = mass_matrix(SplineQuadrature(PeriodicBSplineBasis(GradedMesh(24, 2π), 3)))
+        FM = CyclicBandedLU(M)
+        c = sparsevec([2, 9], ComplexF64[1.0im, 2.0], 24)
+        y = FM \ c
+        @test y isa Vector{ComplexF64}
+        @test backward_error(M, y, Vector(c), Float64) ≤ 14
+    end
+
     @testset "$(rpad("lu! refactorises in place and neither it nor ldiv! allocates",76))" begin
         for T in (Float32, Float64)
             A = pade_matrix(T, 64, 3, UniformMesh)
