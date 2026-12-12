@@ -160,29 +160,27 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
         ω = gauss_legendre_weights(T, nq)
         bounds = breakpoints(basis)
 
-        # Every cell of a periodic basis on a uniform mesh has the width of the mesh. The
-        # differences of its rounded breakpoints would make the widths differ by eps |x| / h of
-        # the mesh width, which is n eps at the far end of [0, L], and the assembly would be
-        # circulant only to that. The choice follows the mesh and the boundary, not the basis,
-        # so that the B-splines and the M-splines of one periodic mesh have the same nodes and
-        # weights.
-        uniform = mesh(basis) isa UniformMesh && boundary(basis) isa Periodic
-        x = Vector{T}(undef, n * nq)
-        w = Vector{T}(undef, n * nq)
-        for k in 1:n
-            a = bounds[k]
-            h = uniform ? meshwidth(basis) : bounds[k + 1] - a
-            for r in 1:nq
-                x[(k - 1) * nq + r] = a + h * ξ[r]
-                w[(k - 1) * nq + r] = h * ω[r]
-            end
-        end
-
         # On a uniform mesh the functions of a periodic basis are translates of one cardinal
         # spline: the t-th function supported on a cell takes the same values on every cell.
         # They are tabulated once, on unit cells at the origin, where every knot is an integer
         # and exact. The assembly is then circulant to the rounding of its own sums, at any n.
         table = _cell_table(basis, ξ, dmax)
+
+        # Where there is a table, every cell has the width of the mesh. The differences of the
+        # rounded breakpoints would make the widths differ by eps |x| / h of the mesh width,
+        # which is n eps at the far end of [0, L], and the assembly would be circulant only to
+        # that. The B-splines and the M-splines of one periodic mesh both have a table, so they
+        # have the same nodes and weights.
+        x = Vector{T}(undef, n * nq)
+        w = Vector{T}(undef, n * nq)
+        for k in 1:n
+            a = bounds[k]
+            h = table === nothing ? bounds[k + 1] - a : meshwidth(basis)
+            for r in 1:nq
+                x[(k - 1) * nq + r] = a + h * ξ[r]
+                w[(k - 1) * nq + r] = h * ω[r]
+            end
+        end
 
         # Only the basis functions supported on a cell are evaluated there, and only those
         # entries are stored. That is the whole difference between an O(N p² n_q) assembly
