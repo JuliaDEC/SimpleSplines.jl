@@ -109,6 +109,8 @@ end
         @test size(F) == (4, 4)
         @test size(F, 1) == size(F, 2) == 4
         @test size(F, 3) == 1
+        @test_throws r"^BoundsError: attempt to access Tuple\{Int\d+, Int\d+\} at index \[0\]" size(
+            F, 0)
         @test F.k == 1
         D = CyclicBandedLU(Diagonal([2.0, 4.0, 8.0]))
         @test D.k == 0

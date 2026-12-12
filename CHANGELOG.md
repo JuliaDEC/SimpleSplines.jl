@@ -15,9 +15,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   corners. The factorisation costs ``O(nk^2)`` and a solve ``O(nk)``, both in the element type
   of the matrix. `lu!(F, A)` refactorises in place, and `ldiv!` solves a vector or a matrix of
   right-hand sides in place; neither allocates. It is meant for the complex matrices
-  ``M + cV`` of a midpoint Padé or Crank–Nicolson substep, whose leading blocks are
-  nonsingular whenever ``\operatorname{Im} c \ne 0``. A zero or non-finite pivot, or an entry
-  outside the cyclic band, throws.
+  ``M + cV`` of a midpoint Padé or Crank–Nicolson substep: with ``M`` symmetric positive
+  definite and ``V`` real symmetric, their leading blocks are nonsingular whenever
+  ``\operatorname{Im} c \ne 0``. A zero or non-finite pivot, or an entry outside the cyclic
+  band, throws.
 
   `scripts/cyclic_banded_lu_cost.jl` compares one refactorisation and one solve with eight
   right-hand sides against UMFPACK's `lu!` and `ldiv!` on a reused factorisation (cubic

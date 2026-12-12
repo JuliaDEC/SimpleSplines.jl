@@ -60,7 +60,7 @@ function CyclicBandedLU(A::AbstractMatrix{TA},
 end
 
 Base.size(F::CyclicBandedLU) = (F.n, F.n)
-Base.size(F::CyclicBandedLU, i::Integer) = i ≤ 2 ? F.n : 1
+Base.size(F::CyclicBandedLU, i::Integer) = i ≤ 2 ? size(F)[i] : 1
 
 function _cyclic_distance(i, j, n)
     d = abs(i - j)
@@ -214,7 +214,7 @@ function _factorize!(F::CyclicBandedLU{T}) where {T}
     return F
 end
 
-function LinearAlgebra.ldiv!(F::CyclicBandedLU, B::AbstractVecOrMat)
+function LinearAlgebra.ldiv!(F::CyclicBandedLU, B::StridedVecOrMat)
     Base.require_one_based_indexing(B)
     size(B, 1) == F.n || throw(DimensionMismatch(
         "ldiv!: B has $(size(B, 1)) rows, the factorisation is $(F.n)×$(F.n)"))

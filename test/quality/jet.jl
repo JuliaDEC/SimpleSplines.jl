@@ -1,6 +1,7 @@
 using JET
 using LinearAlgebra
 using SimpleSplines
+using SparseArrays
 using Test
 
 # Static optimisation analysis of the hot paths: every function of `src/` that a test file
@@ -171,6 +172,16 @@ if isdefined(JET, :JET_AVAILABLE) ? JET.JET_AVAILABLE : JET.JET_LOADABLE
     @test isempty(JET.get_reports(JET.report_opt(project_2form,
         (typeof(dr_jet), typeof((x, y) -> x * y));
         target_modules = (SimpleSplines,))))
+
+    # test/cyclic_banded_lu.jl: lu! and ldiv! on CyclicBandedLU, in both complex element types
+    for T in (ComplexF32, ComplexF64)
+        @test isempty(JET.get_reports(JET.report_opt(lu!,
+            (CyclicBandedLU{T}, SparseMatrixCSC{T, Int}); target_modules = (SimpleSplines,))))
+        for B in (Vector{T}, Matrix{T})
+            @test isempty(JET.get_reports(JET.report_opt(ldiv!,
+                (CyclicBandedLU{T}, B); target_modules = (SimpleSplines,))))
+        end
+    end
 else
     @test_skip "JET does not work on this Julia version"  # aviatesk/JET.jl#681
 end
