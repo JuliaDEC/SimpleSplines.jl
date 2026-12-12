@@ -587,8 +587,13 @@ function mass_solve!(y::AbstractVector, op::BandedMass{T}, x::AbstractVector) wh
 end
 
 # The plans take only arrays of the operator's own element type, so an argument of another
-# one goes through `rbuf` as a strided one does.
+# one goes through `rbuf` as a strided one does. The broadcast into or out of `rbuf` would
+# expand a one-entry argument to length `n`, so both lengths are checked first.
 function mass_solve!(y::AbstractVector, op::CirculantMass{T}, x::AbstractVector) where {T}
+    length(x) == op.n || throw(DimensionMismatch(
+        "mass_solve!: x has length $(length(x)), expected $(op.n)"))
+    length(y) == op.n || throw(DimensionMismatch(
+        "mass_solve!: y has length $(length(y)), expected $(op.n)"))
     if _contiguous(x) && eltype(x) === T
         mul!(op.buf, op.plan, x)
     else

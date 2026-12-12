@@ -125,3 +125,15 @@
   Float64(::ForwardDiff.Dual{Nothing, Float64, 2})`. A `BandedMass` solves both.
 - **kind:** defect
 - **found:** #51
+
+### K16 · A `BandedMass` solves a one-entry right-hand side instead of refusing it
+
+- **location:** `src/mass.jl` `op::BandedMass{T}, x::AbstractVector`
+- **evidence:** the method checks no length. On a contiguous result, `copyto!(y, x)` copies the
+  one entry and leaves the rest of `y`; on a strided one, `op.buf .= x` broadcasts the entry to
+  every position. With `b = BSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2)` and
+  `op = mass_operator(mass_matrix(SplineQuadrature(b)), b)`, `mass_solve!(zeros(8), op, [2.0])`
+  and `mass_solve!(view(zeros(16), 1:2:16), op, view([2.0, 7.0], 1:2:1))` both return a vector of
+  length 8. The `CirculantMass` and `FactorizedMass` solves raise a `DimensionMismatch`.
+- **kind:** defect
+- **found:** #51
