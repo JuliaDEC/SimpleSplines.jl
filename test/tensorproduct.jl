@@ -344,6 +344,24 @@ Random.seed!(0x2f7a91c4)
         @test G == G₀
     end
 
+    @testset "$(rpad("a Float32 projection on a Float64 periodic quadrature",76))" begin
+        # The periodic axis on a uniform mesh is solved through `Float64` FFT plans, which a
+        # `Float32` fibre reaches through the operator's buffer. The three-argument form
+        # contracts in `Float32`, so the result is the `Float64` projection up to `Float32`
+        # round-off, amplified at most by the condition number of the mass matrix.
+        B = BSplineBasis(UniformMesh(8, 0 .. 1), 3, Periodic()) ⊗
+            BSplineBasis(UniformMesh(8, -1 .. 2), 3)
+        q = TensorProductQuadrature(B)
+        q1, q2 = quadratures(q)
+        @test q1.mass isa CirculantMass{Float64}
+
+        F = quadrature_sample(q, x -> sin(2π * x[1]) * x[2] + 1)
+        û = zeros(Float32, size(B)...)
+        l2_projection!(û, q, F)
+        κ = cond(kron(Matrix(mass_matrix(q2.mass)), Matrix(mass_matrix(q1.mass))))
+        @test isapprox(û, l2_projection(q, F); rtol = 8 * κ * eps(Float32))
+    end
+
     @testset "$(rpad("dimension mismatches are reported",76))" begin
         B = BSplineBasis(UniformMesh(4, 0 .. 1), 2) ⊗
             BSplineBasis(UniformMesh(4, 0 .. 1), 2)

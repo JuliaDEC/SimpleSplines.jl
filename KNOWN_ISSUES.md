@@ -15,19 +15,6 @@
 
 ## This package
 
-### K7 · `l2_projection!` into a `Float32` array fails on a `Float64` periodic quadrature
-
-- **location:** `src/tensorproduct.jl`, `l2_projection!`, and the FFT solve of `CirculantMass`
-- **evidence:** with `B = BSplineBasis(UniformMesh(8, 0.0 .. 1.0), 3, Periodic()) ⊗
-  BSplineBasis(UniformMesh(8, -1.0 .. 2.0), 3)` and `q = TensorProductQuadrature(B)`,
-  `l2_projection!(zeros(Float32, size(B)...), q, ones(quadrature_grid_size(q)...))` raises
-  `MethodError: no method matching mul!(::Vector{ComplexF64}, ::FFTW.rFFTWPlan{Float64, -1,
-  false, 1, Tuple{Int64}}, ::Vector{Float32}, ::Bool, …`, on `cb82e6f` and on the branch that
-  adds caller-held workspaces alike: the `Float64` plan of the periodic factor does not take a
-  `Float32` vector.
-- **kind:** defect
-- **found:** 2026-11-02; older than `cb82e6f`
-
 ### K9 · `evaluate!` on a `TensorProductBasis` takes buffers of one type only
 
 - **location:** `src/tensorproduct.jl`, `evaluate!(bufs, B::TensorProductBasis, û, x, d)`
@@ -108,3 +95,28 @@
   Checking `_inside(b, x)` in `evaluate` avoids the overflow.
 - **kind:** found late
 - **found:** 2026-12-03; older than `9b11fdb`
+
+### K15 · A `CirculantMass` does not solve a complex or a `ForwardDiff.Dual` argument
+
+- **location:** `src/mass.jl` `op::CirculantMass{T}, x::AbstractVector`
+- **evidence:** the real FFT plans take only arrays of element type `T`, and the real buffer
+  `rbuf` that converts any other argument holds neither a complex number nor a `Dual`. With
+  `b = PeriodicBSplineBasis(UniformMesh(16, 0.0 .. 1.0), 3)` and
+  `op = mass_operator(mass_matrix(SplineQuadrature(b)), b)`, a `CirculantMass{Float64}`,
+  `op \ randn(ComplexF64, 16)` raises `InexactError: Float64(…)` on the complex entry, and
+  `op \ ForwardDiff.Dual.(randn(16), 1.0, 2.0)` raises `MethodError: no method matching
+  Float64(::ForwardDiff.Dual{Nothing, Float64, 2})`. A `BandedMass` solves both.
+- **kind:** defect
+- **found:** #51
+
+### K16 · A `BandedMass` solves a one-entry right-hand side instead of refusing it
+
+- **location:** `src/mass.jl` `op::BandedMass{T}, x::AbstractVector`
+- **evidence:** the method checks no length. On a contiguous result, `copyto!(y, x)` copies the
+  one entry and leaves the rest of `y`; on a strided one, `op.buf .= x` broadcasts the entry to
+  every position. With `b = BSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2)` and
+  `op = mass_operator(mass_matrix(SplineQuadrature(b)), b)`, `mass_solve!(zeros(8), op, [2.0])`
+  and `mass_solve!(view(zeros(16), 1:2:16), op, view([2.0, 7.0], 1:2:1))` both return a vector of
+  length 8. The `CirculantMass` and `FactorizedMass` solves raise a `DimensionMismatch`.
+- **kind:** defect
+- **found:** #51
