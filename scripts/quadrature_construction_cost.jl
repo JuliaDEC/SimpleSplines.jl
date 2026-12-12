@@ -1,4 +1,4 @@
-# Construction time of `SplineQuadrature`, by kind of basis: Float64, BenchmarkTools median of
+# Construction time of `SplineQuadrature`, by kind of basis: Float64, BenchmarkTools minimum of
 # 10 samples. Pass the tree to measure, so that a base and a head run the same script:
 #
 #     julia --startup-file=no scripts/quadrature_construction_cost.jl <package tree>
