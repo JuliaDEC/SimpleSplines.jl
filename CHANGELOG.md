@@ -24,8 +24,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `UniformMesh(28, -46.660625f0 .. -46.447563f0)`, builds. In the 1000-span sweep of K5,
   17 `Float32` meshes threw before and none throws now.
 - **A `CirculantMass` treats an eigenvalue as zero below `2 log₂(2n) eps(T)` of the largest,
-  not below `n eps(T)`.** The bound sits five times above the rounding measured on the new
-  assembly. A `Float32` deflated stiffness matrix (`kernel = :project`) on ``[0, 2\pi]`` now
+  not below `n eps(T)`, unless the matrix is further from circulant than that.** The bound sits
+  at least four times above the rounding measured on the new assembly (4.29 to 5 times the
+  `0.5 log₂ n` envelope, for ``n`` from 16384 down to 16). The constructor measures how far the
+  matrix lies from the circulant of its first column, as a bound on the spectral norm of the
+  difference, and the cutoff is never below it: an eigenvalue of the circulant under that
+  bound can belong to a singular matrix. The package's own uniform assembly lies within 2
+  ``\varepsilon`` of the largest eigenvalue, so the lower bound applies to it. A matrix that is
+  circulant only to rounding keeps a higher cutoff: a periodic stiffness matrix assembled on a
+  `GeneralMesh` with the breakpoints of a `UniformMesh` lies 75 ``\varepsilon`` or more away,
+  above its zero eigenvalue, so `kernel = :reject` refuses it as singular. `kernel = :project`
+  deflates its constants, or refuses it as singular beyond the constants where a nonconstant
+  eigenvalue is under the bound as well, as in `Float32` from ``n = 1024``
+  (`scripts/circulant_defect_margin.jl`). A
+  `CirculantMass` built from a first column is circulant by construction and keeps the lower
+  bound. A `Float32` deflated stiffness matrix (`kernel = :project`) on ``[0, 2\pi]`` now
   builds at fine resolutions where its smallest nonzero eigenvalue is above that bound: degree
   1 at ``n = 512``, degree 3 at ``n = 1024`` and degree 2 at ``n = 2048``, which were refused
   as "singular beyond the constants". Degree 1 at ``n = 16384``, where that eigenvalue is
