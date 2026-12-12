@@ -387,11 +387,12 @@ struct CirculantMass{T, MT, PT, IT} <: MassOperator{T}
         # much later as a wrong conservation law.
         _check_circulant(M, c, Int(n), rtol)
 
-        # The plans are made UNALIGNED so that they accept any contiguous argument -- a view
-        # into a column of a matrix, in particular, whose alignment an aligned plan would
-        # reject at run time. At these sizes the difference is not measurable, and the
-        # alternative is a plan that works everywhere except where it is passed a view. An
-        # argument of any other stride goes through `rbuf`; see `mass_solve!`.
+        # The plans are made UNALIGNED so that they accept any contiguous argument of element
+        # type `T` -- a view into a column of a matrix, in particular, whose alignment an
+        # aligned plan would reject at run time. At these sizes the difference is not
+        # measurable, and the alternative is a plan that works everywhere except where it is
+        # passed a view. An argument of any other stride or element type goes through `rbuf`;
+        # see `mass_solve!`.
         #
         # ESTIMATE has to be given explicitly alongside it. Passing UNALIGNED alone replaces
         # the flags rather than adding to them, and FFTW's default rigor then measures --

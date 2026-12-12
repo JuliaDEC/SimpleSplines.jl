@@ -396,8 +396,11 @@ Random.seed!(0x2f7a91c4)
         end
 
         # A contiguous argument of another element type is not one the FFT plans or LAPACK
-        # take, so it is converted, through the operator's buffer, rather than passed on. The
-        # solve runs in `Float64`, so a `Float32` result is the exact one rounded once.
+        # take. The circulant solve converts it through the operator's buffer; the banded one
+        # converts a right-hand side into the result and solves a result of another type by
+        # the generic triangular solve; the factorised one solves in a `Float64` array it
+        # allocates. That triangular solve rounds every step to `Float32`, so each result is
+        # the `Float64` solve to a few `Float32` rounding errors, not to one.
         for (op, solve) in cases
             N = size(op, 1)
             x32 = Float32.(randn(N))
