@@ -34,7 +34,8 @@ Without pivoting the factorisation exists exactly when every leading principal s
 ``\lambda``. A zero or non-finite pivot throws.
 
 A stored entry of a sparse `A`, or a nonzero entry of any other `A`, outside the cyclic band of
-half-bandwidth `k` throws as well, rather than being dropped.
+half-bandwidth `k` throws as well, rather than being dropped. A `SparseMatrixCSC` is read
+through its stored entries, and any other `A` entry by entry, in ``O(n^2)``.
 """
 struct CyclicBandedLU{T} <: Factorization{T}
     n::Int
@@ -216,10 +217,17 @@ end
 
 # `ldiv!` takes a strided argument only: a wider one is ambiguous with the `ldiv!` methods that
 # ArrayLayouts defines on `Factorization`. LinearAlgebra's `\` copies its argument with
-# `similar`, which keeps a sparse array sparse, so a sparse right-hand side is made dense here,
-# as the solution is in any case.
-function Base.:\(F::CyclicBandedLU, B::Union{AbstractSparseVector, AbstractSparseMatrix})
+# `similar`, which keeps a sparse array, and a wrapper of one, sparse. So `\` copies every
+# right-hand side into a dense `Array`, as the solution is in any case.
+function Base.:\(F::CyclicBandedLU, B::AbstractVecOrMat)
+    Base.require_one_based_indexing(B)
     return ldiv!(F, Array{float(promote_type(eltype(F), eltype(B)))}(B))
+end
+
+# breaks the tie with LinearAlgebra's `\(::Factorization{T}, ::VecOrMat{Complex{T}})`
+function Base.:\(F::CyclicBandedLU{T},
+        B::VecOrMat{Complex{T}}) where {T <: Union{Float32, Float64}}
+    return invoke(\, Tuple{CyclicBandedLU, AbstractVecOrMat}, F, B)
 end
 
 function LinearAlgebra.ldiv!(F::CyclicBandedLU, B::StridedVecOrMat)

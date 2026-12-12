@@ -32,9 +32,9 @@ end
 
 @testset "$(rpad("Cyclic banded LU Tests",80))" begin
     @testset "$(rpad("the Padé matrices are solved to a backward error of a few eps",76))" begin
-        # LU without pivoting is backward stable here because every pivot is bounded below
-        # (see the docstring); the bound is the 2k + 1 terms of a row of the band, one rounding
-        # each. A wrong block of the factorisation leaves an O(1) residual.
+        # LU without pivoting exists here because every leading principal submatrix is
+        # nonsingular (see the docstring); the bound is the 2k + 1 terms of a row of the band,
+        # one rounding each. A wrong block of the factorisation leaves an O(1) residual.
         for T in (Float32, Float64), mesh in (UniformMesh, GradedMesh, RandomMesh),
             p in 1:4, n in (p + 1, 2p, 2p + 1, 16, 64), s in (0.05, 3.0)
             A = pade_matrix(T, n, p, mesh; s = T(s))
@@ -45,6 +45,27 @@ end
             x = F \ b
             @test eltype(x) == Complex{T}
             @test backward_error(A, x, b, T) ≤ 2 * (2F.k + 1)
+        end
+    end
+
+    @testset "$(rpad("a nonsymmetric matrix is factorised, not its transpose",76))" begin
+        # every assembly above is symmetric, so A and transpose(A) give the same solve there
+        for T in (Float64, ComplexF64), n in (5, 12, 33), k in 1:3
+            A = zeros(T, n, n)
+            for j in 1:n, i in 1:n
+
+                if min(abs(i - j), n - abs(i - j)) ≤ k
+                    A[i, j] = randn(T)
+                end
+            end
+            A += 4 * (2k + 1) * I
+            @test !issymmetric(A)
+            b = randn(T, n)
+            for B in (A, sparse(A))
+                F = CyclicBandedLU(B)
+                @test F.k == min(k, n ÷ 2)
+                @test backward_error(A, F \ b, b, real(T)) ≤ 2 * (2F.k + 1)
+            end
         end
     end
 
@@ -98,6 +119,14 @@ end
         y = FM \ c
         @test y isa Vector{ComplexF64}
         @test backward_error(M, y, Vector(c), Float64) ≤ 14
+        @test FM \ Vector(c) ≈ y rtol = 8 * eps()
+        # a wrapper of a sparse array stays sparse in LinearAlgebra's copy, and is made dense too
+        C = sprandn(48, 3, 0.2)
+        for R in (transpose(sparse(transpose(C))), sparse(C')', view(C, :, 1), view(C, :, 1:2))
+            @test F \ R isa Array{ComplexF64}
+            @test backward_error(A, F \ R, Array(R), Float64) ≤ 14
+        end
+        @test backward_error(M, FM \ Symmetric(M), Matrix(M), Float64) ≤ 14
     end
 
     @testset "$(rpad("lu! refactorises in place and neither it nor ldiv! allocates",76))" begin
