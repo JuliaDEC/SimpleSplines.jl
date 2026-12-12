@@ -117,9 +117,9 @@ end
 #
 # `diag` of a CHOLMOD factor is the diagonal of L, so the pivots are its squares, and the minor
 # is positive definite to working precision exactly when the smallest is above `n * eps` of the
-# largest -- the same relative standard `_check_constant_kernel` holds its own assertion to.
-# A matrix whose kernel is `span{𝟙, v}` puts that ratio at 2e-16,
-# where a genuine assembly holds it above 0.18 -- `scripts/mass_tolerance_margins.jl`.
+# largest -- the same relative standard `_check_constant_kernel` holds its own assertion to. A
+# matrix whose kernel is `span{𝟙, v}` puts that ratio at 2e-16, where a genuine assembly holds
+# it above 0.18 -- `scripts/mass_tolerance_margins.jl`.
 #
 # A dense minor takes the same path, and there `diag` of a `Cholesky` is the diagonal of the
 # reconstructed matrix rather than of L, so the ratio says nothing about the pivots. It does not
@@ -428,12 +428,12 @@ end
 # absolute bound calls a singular matrix invertible whenever its entries are large enough --
 # a periodic stiffness matrix has `|ĉ₀| ≈ 10⁻¹⁴` rather than zero, and the solve that follows
 # divides by it. The rounding of the transform grows like `log₂ n`. On the columns that
-# `SplineQuadrature` assembles, degrees 1 to 5 and n up to 16384, every eigenvalue comes
-# out within `0.5 log₂ n` eps of its value in wider precision; `2 log₂(2n)` sits five times
-# above that (`scripts/circulant_eigenvalue_noise.jl`). An eigenvalue below it is not
-# distinguishable from zero.
+# `SplineQuadrature` assembles, degrees 1 to 5 and n up to 16384 (4096 in `Float64`), every
+# eigenvalue comes out within `0.5 log₂ n` eps of its value in wider precision; `2 log₂(2n)`
+# sits at least four times above that (`scripts/circulant_eigenvalue_noise.jl`). An
+# eigenvalue below it is not distinguishable from zero.
 function _reciprocal_eigenvalues(ĉ::Vector{Complex{T}}, n::Int, kernel) where {T}
-    tol = 2 * log2(2n) * eps(T) * maximum(abs, ĉ)
+    tol = 2 * T(log2(2n)) * eps(T) * maximum(abs, ĉ)
     if kernel === :reject
         all(x -> abs(x) > tol, ĉ) || throw(ArgumentError(
             "the circulant mass matrix has a zero eigenvalue and is not invertible; pass " *

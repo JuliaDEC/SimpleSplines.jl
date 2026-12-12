@@ -66,10 +66,10 @@ include("helpers/meshes.jl")
     @testset "$(rpad("a uniform periodic assembly is circulant at any resolution",76))" begin
         # The functions of a periodic basis on a uniform mesh are translates of one cardinal
         # spline, so every entry of a constant-coefficient matrix equals the entry of the first
-        # column on its diagonal. Each entry is a sum of at most m = (p+1) nq products of a
-        # weight and two table values, so two computed entries that are equal in exact
-        # arithmetic differ by at most m eps times the sum of their absolute terms. The
-        # absolute terms are the same contraction with |Φ|.
+        # column on its diagonal. Each entry is a sum of at most (p+1) nq products of a
+        # weight and two table values, which takes fewer than m = (p+1) nq + 2 roundings, so
+        # two computed entries that are equal in exact arithmetic differ by at most m eps times
+        # the sum of their absolute terms. The absolute terms are the same contraction with |Φ|.
         for T in (Float32, Float64), p in 1:5, n in (64, 1024, 4096),
             (a, b) in ((0.0, 2π), (-46.660625, -46.447563)),
             kind in (PeriodicBSplineBasis, MSplineBasis)

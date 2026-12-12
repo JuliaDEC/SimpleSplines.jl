@@ -161,10 +161,11 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
         bounds = breakpoints(basis)
 
         # Every cell of a periodic basis on a uniform mesh has the width of the mesh. The
-        # differences of its rounded breakpoints would make the widths differ by eps |x| / h,
-        # which is n eps at the far end of [0, L], and the assembly would be circulant only to
-        # that. The choice follows the mesh and the boundary, not the basis, so that the
-        # B-splines and the M-splines of one periodic mesh have the same nodes and weights.
+        # differences of its rounded breakpoints would make the widths differ by eps |x| / h of
+        # the mesh width, which is n eps at the far end of [0, L], and the assembly would be
+        # circulant only to that. The choice follows the mesh and the boundary, not the basis,
+        # so that the B-splines and the M-splines of one periodic mesh have the same nodes and
+        # weights.
         uniform = mesh(basis) isa UniformMesh && boundary(basis) isa Periodic
         x = Vector{T}(undef, n * nq)
         w = Vector{T}(undef, n * nq)
