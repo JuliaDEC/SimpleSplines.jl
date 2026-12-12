@@ -33,8 +33,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ``\varepsilon`` of the largest eigenvalue, so the lower bound applies to it. A matrix that is
   circulant only to rounding keeps a higher cutoff: a periodic stiffness matrix assembled on a
   `GeneralMesh` with the breakpoints of a `UniformMesh` lies 75 ``\varepsilon`` or more away,
-  above its zero eigenvalue, so `kernel = :reject` refuses it as singular. `kernel = :project`
-  deflates its constants, or refuses it as singular beyond the constants where a nonconstant
+  above its zero eigenvalue, so `kernel = :reject` refuses it as singular, or in one case
+  (`Float32`, degree 2, ``n = 4096``) already as not circulant. `kernel = :project` deflates its
+  constants, or refuses it as singular beyond the constants where a nonconstant
   eigenvalue is under the bound as well, as in `Float32` from ``n = 1024``
   (`scripts/circulant_defect_margin.jl`). A
   `CirculantMass` built from a first column is circulant by construction and keeps the lower

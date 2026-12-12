@@ -481,7 +481,6 @@ end
 # element type -- at 1e-10 no `Float32` assembly is circulant at all, since `Float32` rounding
 # alone exceeds it.
 #
-#
 # Each method returns the defect: a bound on the spectral norm of `E = M - C`, with `C` the
 # circulant of `c`. It is `sqrt(‖E‖₁ ‖E‖∞)`, the largest column sum and the largest row sum of
 # `|E|`, which bounds `‖E‖₂` from above (Hölder).
@@ -548,7 +547,7 @@ function _check_circulant(M::SparseMatrixCSC{T}, c::Vector{T}, n::Int, rtol) whe
         hits == expected || throw(_not_circulant(rtol))
         colmax = max(colmax, colsum)
     end
-    return sqrt(max(colmax, zero(T)) * max(maximum(rowsum), zero(T)))
+    return sqrt(colmax * max(maximum(rowsum), zero(T)))
 end
 
 """
