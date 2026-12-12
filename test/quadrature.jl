@@ -63,6 +63,38 @@ include("helpers/meshes.jl")
         end
     end
 
+    @testset "$(rpad("basis_values matches evaluate on every kind of basis",76))" begin
+        # Every entry, stored or not, against `evaluate`, for each kind of basis whose table
+        # is computed at the nodes themselves (a periodic basis on a uniform mesh is tabulated
+        # on a reference cell instead, above), and for d up to p + 1, where both vanish.
+        # The table and `evaluate` compute the same sums by different schemes, so they differ by
+        # rounding: at most a few (p+1)² roundings of the terms of the derivative recursion,
+        # each at most s(d) = p!/(p-d)! (2/h)^d over the smallest cell width h, times the
+        # largest recombination column sum or M-spline weight. `evaluate` on a periodic basis
+        # also works with positions shifted by up to the period L, a position error of a few
+        # eps L, which the next derivative turns into s(d+1) L eps in the value.
+        for T in (Float32, Float64), M in (UniformMesh, GradedMesh, RandomMesh), p in 1:5
+            m = M(12, T(2π))
+            kinds = Any[BSplineBasis(m, p), BSplineBasis(m, p, Dirichlet()),
+                BSplineBasis(m, p, (Neumann(), Robin(T(1), T(1 // 2)))), MSplineBasis(m, p)]
+            M === UniformMesh || push!(kinds, PeriodicBSplineBasis(m, p),
+                MSplineBasis(m, p, Periodic()))
+            hmin = minimum(diff(breakpoints(m)))
+            s(d) = d > p ? 0.0 : factorial(p) / factorial(p - d) * (2 / hmin)^d
+            for b in kinds
+                q = SplineQuadrature(b; dmax = p + 1)
+                x = quadrature_nodes(q)
+                ρ = b isa MSplineBasis ? maximum(b.weights) :
+                    b isa RecombinedBSplineBasis ? opnorm(b.R, 1) : one(T)
+                for d in 0:(p + 1)
+                    E = [evaluate(b, j, x[r], d) for j in 1:nbasis(b), r in eachindex(x)]
+                    atol = 4 * (p + 1)^2 * eps(T) * (s(d) + s(d + 1) * T(2π)) * ρ
+                    @test maximum(abs, Matrix(basis_values(q, d)) - E) ≤ atol
+                end
+            end
+        end
+    end
+
     @testset "$(rpad("a uniform periodic assembly is circulant at any resolution",76))" begin
         # The functions of a periodic basis on a uniform mesh are translates of one cardinal
         # spline, so every entry of a constant-coefficient matrix equals the entry of the first

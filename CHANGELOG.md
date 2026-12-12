@@ -50,13 +50,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - On a periodic basis on a `UniformMesh`, the quadrature nodes and weights and every matrix
-  that `SplineQuadrature` assembles differ from those of 0.6.1 by rounding. Bounded bases and
-  other meshes are unchanged.
+  that `SplineQuadrature` assembles differ from those of 0.6.1 by rounding.
 - Building a `SplineQuadrature` on a periodic uniform mesh is faster, because the basis is
   evaluated on one cell rather than on every cell: 1.60 ms → 0.33 ms at ``n = 256``, ``p = 3``;
   23.8 ms → 3.2 ms at ``n = 4096``, ``p = 3``; 202 ms → 7.2 ms at ``n = 4096``, ``p = 5``
-  (`Float64`, BenchmarkTools median, Julia 1.13.5, one cold process each for the base commit
+  (`Float64`, BenchmarkTools minimum, Julia 1.13.5, one cold process each for the base commit
   1ee5642 and this change, load average about 5).
+- Building a `SplineQuadrature` on every other basis — clamped, recombined, M-spline, or
+  periodic on a non-uniform mesh — is faster too. The basis is tabulated with `evaluate_all!`,
+  de Boor's scheme in ``O(p^2)`` per node, instead of `evaluate`, ``O(2^p)`` per function and
+  node; a recombined basis is tabulated through its parent and its recombination matrix. At
+  ``n = 4096``: clamped 13.2 → 3.9 ms (``p = 3``) and 108 → 9.6 ms (``p = 5``); Dirichlet
+  14.7 → 5.1 ms and 111 → 11.9 ms; periodic graded 25.1 → 8.0 ms and 207 → 17.1 ms
+  (`scripts/quadrature_construction_cost.jl`, `Float64`, BenchmarkTools minimum, Julia 1.13.5,
+  one cold process each for the commit before this change, 941d0d9, and this change, load
+  average about 5.5). The tabulated values, and every matrix assembled from them, differ from
+  those of 0.6.1 by rounding.
 
 ## [0.6.1] — 2026-12-12
 
