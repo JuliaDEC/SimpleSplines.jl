@@ -56,6 +56,26 @@ end
 
 local_indices(b::MSplineBasis, cell::Integer) = local_indices(parent(b), cell)
 
+# `table[t, r, d+1]` is the d-th derivative of the t-th function of `local_indices` at the
+# r-th Gauß-Legendre node of a cell, where it is the same on every cell, and `nothing` is
+# returned where it is not. For a periodic basis on a uniform mesh these are the values of the
+# same basis on p+1 unit cells, scaled by h^-d; an M-spline there is its B-spline over h.
+_cell_table(::AbstractBSplineBasis, ξ, dmax) = nothing
+function _cell_table(b::MSplineBasis{T, <:PeriodicBSplineBasis{T, <:UniformMesh}}, ξ,
+        dmax) where {T}
+    return _cell_table(parent(b), ξ, dmax) .* inv(meshwidth(b))
+end
+function _cell_table(b::PeriodicBSplineBasis{T, <:UniformMesh}, ξ, dmax) where {T}
+    p = degree(b)
+    unit = PeriodicBSplineBasis(UniformMesh{T}(p + 1, zero(T) .. T(p + 1)), p)
+    h⁻¹ = inv(meshwidth(b))
+    table = Array{T}(undef, p + 1, length(ξ), dmax + 1)
+    for (t, i) in enumerate(local_indices(unit, 1)), r in eachindex(ξ), d in 0:dmax
+        table[t, r, d + 1] = evaluate(unit, i, ξ[r], d) * h⁻¹^d
+    end
+    return table
+end
+
 @doc raw"""
     SplineQuadrature(basis; nq = quadrature_order(degree(basis)), dmax = 3)
 
@@ -140,15 +160,28 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
         ω = gauss_legendre_weights(T, nq)
         bounds = breakpoints(basis)
 
+        # Every cell of a periodic basis on a uniform mesh has the width of the mesh. The
+        # differences of its rounded breakpoints would make the widths differ by eps |x| / h,
+        # which is n eps at the far end of [0, L], and the assembly would be circulant only to
+        # that. The choice follows the mesh and the boundary, not the basis, so that the
+        # B-splines and the M-splines of one periodic mesh have the same nodes and weights.
+        uniform = mesh(basis) isa UniformMesh && boundary(basis) isa Periodic
         x = Vector{T}(undef, n * nq)
         w = Vector{T}(undef, n * nq)
         for k in 1:n
-            a, h = bounds[k], bounds[k + 1] - bounds[k]
+            a = bounds[k]
+            h = uniform ? meshwidth(basis) : bounds[k + 1] - a
             for r in 1:nq
                 x[(k - 1) * nq + r] = a + h * ξ[r]
                 w[(k - 1) * nq + r] = h * ω[r]
             end
         end
+
+        # On a uniform mesh the functions of a periodic basis are translates of one cardinal
+        # spline: the t-th function supported on a cell takes the same values on every cell.
+        # They are tabulated once, on unit cells at the origin, where every knot is an integer
+        # and exact. The assembly is then circulant to the rounding of its own sums, at any n.
+        table = _cell_table(basis, ξ, dmax)
 
         # Only the basis functions supported on a cell are evaluated there, and only those
         # entries are stored. That is the whole difference between an O(N p² n_q) assembly
@@ -162,14 +195,16 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
         Js = Int[]
         Vs = [T[] for _ in 0:dmax]
 
-        for k in 1:n, i in local_indices(basis, k)
+        for k in 1:n, (t, i) in enumerate(local_indices(basis, k))
 
             for r in 1:nq
                 q = (k - 1) * nq + r
                 push!(Is, i)
                 push!(Js, q)
                 for d in 0:dmax
-                    push!(Vs[d + 1], evaluate(basis, i, x[q], d))
+                    push!(Vs[d + 1],
+                        table === nothing ? evaluate(basis, i, x[q], d) :
+                        table[t, r, d + 1])
                 end
             end
         end

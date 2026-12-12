@@ -254,6 +254,37 @@ Random.seed!(0x2f7a91c4)
         end
     end
 
+    @testset "$(rpad("a Float32 deflation builds and solves at a fine resolution",76))" begin
+        # The smallest nonzero eigenvalue of a periodic stiffness matrix falls like 1/n², so at
+        # these sizes it is a few hundred eps(Float32) of the largest. The solve then loses up
+        # to the condition number κ of the deflated matrix in accuracy, against the solve of
+        # the same problem in Float64.
+        for (p, n) in ((1, 512), (3, 1024), (2, 2048))
+            b32 = PeriodicBSplineBasis(UniformMesh(n, 0.0f0 .. Float32(2π)), p)
+            b64 = PeriodicBSplineBasis(UniformMesh(n, 0.0 .. 2π), p)
+            S32 = stiffness_matrix(SplineQuadrature(b32))
+            S64 = stiffness_matrix(SplineQuadrature(b64))
+            op = mass_operator(S32, b32; kernel = :project)
+            @test op isa CirculantMass{Float32}
+
+            # the eigenvalues of the symmetric circulant, as the cosine sums of its column
+            c = Vector(S64[:, 1])
+            λ = [abs(sum(c[j] * cospi(2k * (j - 1) / n) for j in 1:n)) for k in 0:(n ÷ 2)]
+            κ = maximum(λ) / minimum(λ[2:end])
+            rhs = Float32.(randn(n))
+            x = op \ rhs
+            x64 = mass_operator(S64, b64; kernel = :project) \ Float64.(rhs)
+            @test isapprox(x, x64; rtol = 8 * κ * eps(Float32))
+        end
+
+        # At n = 16384 the smallest nonzero eigenvalue of the linear spline is 0.3 eps(Float32)
+        # of the largest, below the rounding of the transform, and the deflation refuses it.
+        b = PeriodicBSplineBasis(UniformMesh(16384, 0.0f0 .. Float32(2π)), 1)
+        S = stiffness_matrix(SplineQuadrature(b))
+        @test_throws r"^ArgumentError: the matrix is singular beyond the constants" mass_operator(
+            S, b; kernel = :project)
+    end
+
     @testset "$(rpad("the deflated construct and solve infer and do not allocate",76))" begin
         n = 32
         bu = PeriodicBSplineBasis(UniformMesh(n, 2π), 3)
