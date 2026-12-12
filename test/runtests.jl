@@ -10,6 +10,7 @@ if "core" in GROUPS
     @safetestset "Periodic B-spline bases" include("bspline.jl")
     @safetestset "Clamped and recombined bases" include("integration/basis.jl")
     @safetestset "Mass operators" include("mass.jl")
+    @safetestset "Cyclic banded LU" include("cyclic_banded_lu.jl")
     @safetestset "Spline quadrature" include("quadrature.jl")
     @safetestset "Tensor products" include("tensorproduct.jl")
     @safetestset "Polar splines" include("polar.jl")

@@ -58,6 +58,10 @@ export MassOperator, CirculantMass, FactorizedMass, BandedMass, mass_operator, m
 
 include("mass.jl")
 
+export CyclicBandedLU
+
+include("cyclic_banded_lu.jl")
+
 export RecombinedBSplineBasis, recombination_matrix
 
 include("recombined.jl")

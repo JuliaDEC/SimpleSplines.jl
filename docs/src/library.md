@@ -123,6 +123,8 @@ CirculantMass
 Circulant
 BandedMass
 FactorizedMass
+CyclicBandedLU
+LinearAlgebra.lu!(::CyclicBandedLU, ::AbstractMatrix)
 KroneckerMass
 mass_operator
 mass_factors

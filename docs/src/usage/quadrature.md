@@ -239,6 +239,12 @@ that are not translates of anything.
 | [`PeriodicBSplineBasis`](@ref) | any other | [`FactorizedMass`](@ref) | a sparse Cholesky; the only representation whose solve allocates |
 | bounded — clamped or recombined | any | [`BandedMass`](@ref) | a banded Cholesky, ``O(Np)``, no allocation |
 
+A matrix with the periodic pattern that is not symmetric positive definite, such as the
+complex ``\mathbb{M} + c\,\mathbb{V}`` of a Crank–Nicolson or Padé substep, is factorised by
+[`CyclicBandedLU`](@ref): an LU without pivoting in ``O(Np^2)``, refactorised in place by
+`lu!` and solved in place by `ldiv!`, in the element type of the matrix and without
+allocation.
+
 ```@example asm
 for (name, bb) in (("periodic, uniform", BSplineBasis(UniformMesh(16, 0 .. 2π), 3, Periodic())),
     ("periodic, graded", BSplineBasis(GradedMesh(16, 0 .. 2π), 3, Periodic())),
