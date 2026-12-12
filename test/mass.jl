@@ -326,13 +326,10 @@ Random.seed!(0x2f7a91c4)
         end
     end
 
-    @testset "$(rpad("a non-contiguous argument is solved, not misread",76))" begin
-        # LAPACK's banded solve and FFTW's plans address their argument as contiguous memory.
-        # A stride-2 view handed to either must still give the solution, and must leave the
-        # entries of the parent that the view skips alone. The baseline is a dense solve, not
-        # the contiguous path of the same operator.
-        n = 34
-        cases = Any[]
+    # Every operator kind -- banded, circulant, factorised and deflated -- with the dense solve
+    # that the next two testsets take as the baseline, not the contiguous path of the same
+    # operator.
+    cases = let n = 34, cases = Any[]
         for b in (BSplineBasis(UniformMesh(n, 0 .. 1), 3, Dirichlet()),
             BSplineBasis(GradedMesh(n, 0 .. 1), 2),
             PeriodicBSplineBasis(UniformMesh(n, 2π), 3),
@@ -347,7 +344,13 @@ Random.seed!(0x2f7a91c4)
             push!(cases, (mass_operator(S, b; kernel = :project),
                 x -> shifted \ (x .- sum(x) / n)))
         end
+        cases
+    end
 
+    @testset "$(rpad("a non-contiguous argument is solved, not misread",76))" begin
+        # LAPACK's banded solve and FFTW's plans address their argument as contiguous memory.
+        # A stride-2 view handed to either must still give the solution, and must leave the
+        # entries of the parent that the view skips alone.
         sentinel = 7.0
         function strided(v)
             w = fill(sentinel, 2length(v))
@@ -394,7 +397,9 @@ Random.seed!(0x2f7a91c4)
                     strided(x[1:(N - 1)]))
             end
         end
+    end
 
+    @testset "$(rpad("a contiguous argument of another element type is solved",76))" begin
         # A contiguous argument of another element type is not one the FFT plans or LAPACK
         # take. The circulant solve converts it through the operator's buffer; the banded one
         # converts a right-hand side into the result and solves a result of another type by

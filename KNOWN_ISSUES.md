@@ -112,3 +112,16 @@
   Checking `_inside(b, x)` in `evaluate` avoids the overflow.
 - **kind:** found late
 - **found:** 2026-12-03; older than `9b11fdb`
+
+### K15 · A `CirculantMass` does not solve a complex or a `ForwardDiff.Dual` argument
+
+- **location:** `src/mass.jl` `op::CirculantMass{T}, x::AbstractVector`
+- **evidence:** the real FFT plans take only arrays of element type `T`, and the real buffer
+  `rbuf` that converts any other argument holds neither a complex number nor a `Dual`. With
+  `b = PeriodicBSplineBasis(UniformMesh(16, 0.0 .. 1.0), 3)` and
+  `op = mass_operator(mass_matrix(SplineQuadrature(b)), b)`, a `CirculantMass{Float64}`,
+  `op \ randn(ComplexF64, 16)` raises `InexactError: Float64(…)` on the complex entry, and
+  `op \ ForwardDiff.Dual.(randn(16), 1.0, 2.0)` raises `MethodError: no method matching
+  Float64(::ForwardDiff.Dual{Nothing, Float64, 2})`. A `BandedMass` solves both.
+- **kind:** defect
+- **found:** #51

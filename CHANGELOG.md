@@ -9,14 +9,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Bug Fixes
 
-- **A `CirculantMass` solves an argument of another element type.** `mass_solve!`, `ldiv!` and
-  `\` passed a contiguous right-hand side or result straight to the FFT plans, which take only
-  arrays of the operator's own element type, so a `Float32` vector on a `Float64` operator
-  raised a `MethodError`. Such an argument now goes through the operator's buffer, as a strided
-  one does, and the solve allocates nothing. This closes known issue K7: `l2_projection!` into a
-  `Float32` array on a `Float64` quadrature with a periodic axis on a `UniformMesh` now runs.
-  The banded and factorised solves already took such arguments; arguments of the operator's own
-  element type take the same path as before.
+- **A `CirculantMass` solves an argument of another real floating-point element type.**
+  `mass_solve!`, `ldiv!` and `\` passed a contiguous right-hand side or result straight to the
+  FFT plans, which take only arrays of the operator's own element type, so a `Float32` vector
+  on a `Float64` operator raised a `MethodError`. Such an argument now goes through the
+  operator's real buffer, as a strided one does, and the solve allocates nothing. This closes
+  known issue K7: `l2_projection!` into a `Float32` array on a `Float64` quadrature with a
+  periodic axis on a `UniformMesh` now runs. The banded and factorised solves already took such
+  arguments; arguments of the operator's own element type take the same path as before.
 
 ## [0.6.1] — 2026-12-12
 
