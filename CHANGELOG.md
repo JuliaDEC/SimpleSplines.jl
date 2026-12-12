@@ -5,7 +5,7 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.1] — 2026-12-12
 
 ### New Features
 
@@ -14,7 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ``(n - k) \times (n - k)`` block and a dense ``k \times k`` Schur complement for the
   corners. The factorisation costs ``O(nk^2)`` and a solve ``O(nk)``, both in the element type
   of the matrix. `lu!(F, A)` refactorises in place, and `ldiv!` solves a vector or a matrix of
-  right-hand sides in place; neither allocates. It is meant for the complex matrices
+  right-hand sides in place; neither allocates. `F \ B` returns a dense solution for any
+  right-hand side, sparse or wrapped included. It is meant for the complex matrices
   ``M + cV`` of a midpoint Padé or Crank–Nicolson substep: with ``M`` symmetric positive
   definite and ``V`` real symmetric, their leading blocks are nonsingular whenever
   ``\operatorname{Im} c \ne 0``. A zero or non-finite pivot, or an entry outside the cyclic
