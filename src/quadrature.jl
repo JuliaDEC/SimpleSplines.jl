@@ -76,6 +76,60 @@ function _cell_table(b::PeriodicBSplineBasis{T, <:UniformMesh}, ξ, dmax) where 
     return table
 end
 
+# `Φ[d+1][i, q]`, the d-th derivative of the i-th basis function at the q-th node, as a sparse
+# matrix per order that stores only the functions supported where it is evaluated. That is
+# the difference between an O(N p² n_q) assembly and an O(N² n n_q) one: a dense table makes
+# every contraction Φ diag(f w) Φᵀ cost N² times the number of nodes.
+#
+# At the nodes themselves: `evaluate_all!` gives the block of functions that do not vanish at
+# a node by de Boor's scheme, in O(p²), where `evaluate` takes O(2^p) per function. The block
+# is that of the cell `findcell` gives, so a node that rounds onto a breakpoint takes the
+# block of the neighbouring cell, and the values are those that `evaluate` gives there.
+function _basis_values(basis::AbstractBSplineBasis{T}, x::Vector{T}, dmax) where {T}
+    w = local_width(basis)
+    v = Vector{T}(undef, w)
+    Is = Vector{Int}(undef, w * length(x))
+    Js = Vector{Int}(undef, w * length(x))
+    Vs = [Vector{T}(undef, w * length(x)) for _ in 0:dmax]
+    for (q, xq) in enumerate(x), d in 0:dmax
+
+        j₀ = evaluate_all!(v, basis, xq, d)
+        for t in 1:w
+            e = (q - 1) * w + t
+            Is[e] = basis_index(basis, j₀ + t - 1)
+            Js[e] = q
+            Vs[d + 1][e] = v[t]
+        end
+    end
+    return [sparse(Is, Js, V, nbasis(basis), length(x)) for V in Vs]
+end
+
+# A recombined function is a fixed combination of the functions of its parent,
+# φ_j = Σ_i R[i, j] ψ_i, so its table is Rᵀ times the parent's.
+function _basis_values(basis::RecombinedBSplineBasis{T}, x::Vector{T}, dmax) where {T}
+    Rᵀ = sparse(transpose(basis.R))
+    return [Rᵀ * Ψ for Ψ in _basis_values(parent(basis), x, dmax)]
+end
+
+# From the reference-cell table of `_cell_table`: the t-th function of `local_indices` on
+# cell k at its r-th node.
+function _basis_values(basis::AbstractBSplineBasis{T}, table::Array{T, 3}, n, nq) where {T}
+    w, _, D = size(table)
+    Is = Vector{Int}(undef, w * n * nq)
+    Js = Vector{Int}(undef, w * n * nq)
+    Vs = [Vector{T}(undef, w * n * nq) for _ in 1:D]
+    e = 0
+    for k in 1:n, (t, i) in enumerate(local_indices(basis, k)), r in 1:nq
+        e += 1
+        Is[e] = i
+        Js[e] = (k - 1) * nq + r
+        for d in 1:D
+            Vs[d][e] = table[t, r, d]
+        end
+    end
+    return [sparse(Is, Js, V, nbasis(basis), n * nq) for V in Vs]
+end
+
 @doc raw"""
     SplineQuadrature(basis; nq = quadrature_order(degree(basis)), dmax = 3)
 
@@ -154,7 +208,6 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
 
         n = ncells(basis)
         p = degree(basis)
-        N = nbasis(basis)
 
         ξ = gauss_legendre_nodes(T, nq)
         ω = gauss_legendre_weights(T, nq)
@@ -182,35 +235,10 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
         # spline: the t-th function supported on a cell takes the same values on every cell.
         # They are tabulated once, on unit cells at the origin, where every knot is an integer
         # and exact. The assembly is then circulant to the rounding of its own sums, at any n.
+        # Every other basis is tabulated at the nodes themselves.
         table = _cell_table(basis, ξ, dmax)
-
-        # Only the basis functions supported on a cell are evaluated there, and only those
-        # entries are stored. That is the whole difference between an O(N p² n_q) assembly
-        # and an O(N² n n_q) one: a dense tabulation makes every contraction
-        # Φ diag(f w) Φᵀ cost N² times the number of quadrature points, when the number of
-        # structurally nonzero entries per row is only (p+1) n_q.
-        #
-        # The entry count is not n (p+1) nq exactly: a recombined basis has a wider block at
-        # the two ends. The vectors are grown rather than presized for that reason.
-        Is = Int[]
-        Js = Int[]
-        Vs = [T[] for _ in 0:dmax]
-
-        for k in 1:n, (t, i) in enumerate(local_indices(basis, k))
-
-            for r in 1:nq
-                q = (k - 1) * nq + r
-                push!(Is, i)
-                push!(Js, q)
-                for d in 0:dmax
-                    push!(Vs[d + 1],
-                        table === nothing ? evaluate(basis, i, x[q], d) :
-                        table[t, r, d + 1])
-                end
-            end
-        end
-
-        Φ = [sparse(Is, Js, Vs[d + 1], N, n * nq) for d in 0:dmax]
+        Φ = table === nothing ? _basis_values(basis, x, dmax) :
+            _basis_values(basis, table, n, nq)
 
         M = Φ[1] * Diagonal(w) * Φ[1]'
         M = (M + M') / 2                    # symmetric by construction; enforce it exactly
