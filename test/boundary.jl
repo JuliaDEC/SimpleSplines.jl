@@ -59,7 +59,7 @@ using Test
             :periodic, :periodic))
     end
 
-    @testset "$(rpad("renamed and unknown symbols fail loudly",76))" begin
+    @testset "$(rpad("refused and unknown symbols fail loudly",76))" begin
         # :natural means u'' = 0, and a "natural" basis can also mean the unconstrained clamped
         # one, Free(). The capitalised form is rejected with both spelled out.
         e = try

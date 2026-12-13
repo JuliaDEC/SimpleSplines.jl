@@ -3,7 +3,8 @@ using SimpleSplines
 using Test
 
 # The checks of ExplicitImports that the package passes, kept passing: every name of a
-# dependency is imported by name, and every qualified access goes through the name's owner.
+# dependency is imported by name, every qualified access goes through the name's owner, and
+# no access is qualified with `SimpleSplines` itself.
 # The other four checks fail on names that only the upstream packages can fix: `QuasiAdjoint`,
 # which `@simplify` needs in scope although the source never names it; `Mul` and
 # `QuasiAdjoint`, reached through ContinuumArrays rather than their owners; and names that

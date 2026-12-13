@@ -154,4 +154,6 @@
   A generic FFT for the circulant solve would remove this together with the `BigFloat` case,
   where FFTW's `plan_rfft` raises "type BigFloat not supported".
 - **kind:** defect
-- **found:** 2026-12-13, in the review of #61; the signature dates from `622e974`
+- **found:** 2026-12-13, in the review of #61; the `defect::T` argument that rejects the
+  `ComplexF32` eigenvalues dates from `a21fd75`, and before it the operator builds and
+  `mass_solve!` raises a `MethodError` for `mul!` with the `Float32` plan
