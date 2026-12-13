@@ -384,8 +384,9 @@ struct CirculantMass{T, MT, PT, IT} <: MassOperator{T}
 
         # Verify rather than assume. A matrix that is banded but not circulant would still
         # produce plausible numbers through the transform, and the failure would show up
-        # much later as a wrong conservation law.
-        _check_circulant(M, c, Int(n), rtol)
+        # much later as a wrong conservation law. The check returns a bound on how far `M`
+        # is from the circulant of `c`, which the eigenvalue cutoff below takes into account.
+        defect = _check_circulant(M, c, Int(n), rtol)
 
         # The plans are made UNALIGNED so that they accept any contiguous argument of element
         # type `T` -- a view into a column of a matrix, in particular, whose alignment an
@@ -410,7 +411,7 @@ struct CirculantMass{T, MT, PT, IT} <: MassOperator{T}
         plan = invoke(plan_rfft, Tuple{StridedArray{T}, Any}, c, (1,);
             flags = FFTW.ESTIMATE | FFTW.UNALIGNED)
         iplan = inv(plan)
-        ĉ⁻¹ = _reciprocal_eigenvalues(plan * c, Int(n), kernel)
+        ĉ⁻¹ = _reciprocal_eigenvalues(plan * c, Int(n), kernel, defect)
 
         new{T, MT, typeof(plan), typeof(iplan)}(M, ĉ⁻¹, plan, iplan, buf,
             Vector{T}(undef, n), Int(n))
@@ -428,13 +429,23 @@ end
 # One tolerance decides both modes, and it is *relative* to the largest eigenvalue: an
 # absolute bound calls a singular matrix invertible whenever its entries are large enough --
 # a periodic stiffness matrix has `|ĉ₀| ≈ 10⁻¹⁴` rather than zero, and the solve that follows
-# divides by it. The rounding of the transform grows like `log₂ n`. On the columns that
-# `SplineQuadrature` assembles, degrees 1 to 5 and n up to 16384 (4096 in `Float64`), every
-# eigenvalue comes out within `0.5 log₂ n` eps of its value in wider precision; `2 log₂(2n)`
-# sits at least four times above that (`scripts/circulant_eigenvalue_noise.jl`). An
-# eigenvalue below it is not distinguishable from zero.
-function _reciprocal_eigenvalues(ĉ::Vector{Complex{T}}, n::Int, kernel) where {T}
-    tol = 2 * T(log2(2n)) * eps(T) * maximum(abs, ĉ)
+# divides by it.
+#
+# The cutoff is the larger of two bounds. The first is the rounding of the transform, which
+# grows like `log₂ n`. On the columns that `SplineQuadrature` assembles, degrees 1 to 5 and n up
+# to 16384 (4096 in `Float64`), every eigenvalue comes out within `0.5 log₂ n` eps of its value
+# in wider precision; `2 log₂(2n)` sits at least 4.29 times above that, and 5 times at n = 16
+# (`scripts/circulant_eigenvalue_noise.jl`). The second is `defect`, the bound from
+# `_check_circulant` on the spectral norm of `M` minus the circulant of its first column. The
+# transform sees only that circulant, and every singular value of `M` lies within `defect` of
+# one of its eigenvalues, so an eigenvalue below `defect` may belong to a singular `M`. A
+# matrix circulant only to rounding, such as an assembly on a `GeneralMesh` with uniform
+# breakpoints, has a defect of 69 eps of the largest eigenvalue or more; the package's own
+# uniform assembly has one below 2 eps, and keeps the first bound
+# (`scripts/circulant_defect_margin.jl`). Below the cutoff, an eigenvalue is not
+# distinguishable from zero, for any matrix that reaches this function.
+function _reciprocal_eigenvalues(ĉ::Vector{Complex{T}}, n::Int, kernel, defect::T) where {T}
+    tol = max(2 * T(log2(2n)) * eps(T) * maximum(abs, ĉ), defect)
     if kernel === :reject
         all(x -> abs(x) > tol, ĉ) || throw(ArgumentError(
             "the circulant mass matrix has a zero eigenvalue and is not invertible; pass " *
@@ -449,8 +460,8 @@ function _reciprocal_eigenvalues(ĉ::Vector{Complex{T}}, n::Int, kernel) where {
             "matrix has eigenvalue $(abs(ĉ[1])); its kernel is not what the projection " *
             "assumes"))
         all(x -> abs(x) > tol, @view ĉ[2:end]) || throw(ArgumentError(
-            "the matrix is singular beyond the constants: a second mode of the transform " *
-            "vanishes as well"))
+            "the matrix is singular beyond the constants, or not distinguishable from such a " *
+            "matrix: a second mode of the transform is below the cutoff as well"))
         return [i == 1 ? zero(z) : inv(z) for (i, z) in enumerate(ĉ)]
     end
     throw(_not_a_kernel_mode(kernel))
@@ -470,22 +481,34 @@ end
 # element type -- at 1e-10 no `Float32` assembly is circulant at all, since `Float32` rounding
 # alone exceeds it.
 #
+# Each method returns the defect: a bound on the spectral norm of `E = M - C`, with `C` the
+# circulant of `c`. It is `sqrt(‖E‖₁ ‖E‖∞)`, the largest column sum and the largest row sum of
+# `|E|`, which bounds `‖E‖₂` from above (Hölder).
+#
 # The generic check: every entry against the first column. Quadratic, which for a dense
 # matrix is what the question costs.
 function _check_circulant(M::AbstractMatrix{T}, c::Vector{T}, n::Int, rtol) where {T}
     tol = rtol * maximum(abs, c)
-    for j in 2:n, i in 1:n
-
-        abs(M[i, j] - c[mod1(i - j + 1, n)]) ≤ tol || throw(_not_circulant(rtol))
+    rowsum = zeros(T, n)
+    colmax = zero(T)
+    for j in 2:n
+        colsum = zero(T)
+        for i in 1:n
+            e = abs(M[i, j] - c[mod1(i - j + 1, n)])
+            e ≤ tol || throw(_not_circulant(rtol))
+            colsum += e
+            rowsum[i] += e
+        end
+        colmax = max(colmax, colsum)
     end
-    return nothing
+    return sqrt(colmax * maximum(rowsum))
 end
 
 # A `Circulant` is circulant by construction — there is no entry that could disagree with the
 # column, because there is no entry stored apart from the column. Skipping the check is not a
 # shortcut here but the reason the vector path is O(n): the generic method would probe all n²
 # positions through `getindex` and put the quadratic cost back.
-_check_circulant(::Circulant{T}, ::Vector{T}, ::Int, rtol) where {T} = nothing
+_check_circulant(::Circulant{T}, ::Vector{T}, ::Int, rtol) where {T} = zero(T)
 
 # The sparse check visits only the stored entries. Within a column the row indices are
 # distinct and r = mod1(i-j+1, n) is a bijection on 1:n, so counting the stored entries whose
@@ -493,22 +516,38 @@ _check_circulant(::Circulant{T}, ::Vector{T}, ::Int, rtol) where {T} = nothing
 # entries in `c` covers the *unstored* positions as well: a column missing one of them cannot
 # reach the count. Both directions in O(nnz), which at n = 512 is 0.004 ms against the 9.1 ms
 # of probing all n^2 positions of a sparse matrix one `getindex` at a time.
+#
+# The defect also counts the unstored positions. One holds `-cᵣ`, and the count guarantees
+# `|cᵣ| ≤ tol` there. Each row and each column meets every `r` once, so the unstored positions
+# of a row or a column add `small`, the sum of those `|cᵣ|`, less the `|cᵣ|` of its stored ones.
 function _check_circulant(M::SparseMatrixCSC{T}, c::Vector{T}, n::Int, rtol) where {T}
     tol = rtol * maximum(abs, c)
     rows = rowvals(M)
     vals = nonzeros(M)
     expected = count(x -> abs(x) > tol, c)
+    small = sum(x -> abs(x) > tol ? zero(T) : abs(x), c)
+    rowsum = fill(small, n)
+    colmax = zero(T)
 
     for j in 1:n
         hits = 0
+        colsum = small
         for t in nzrange(M, j)
             cᵣ = c[mod1(rows[t] - j + 1, n)]
-            abs(vals[t] - cᵣ) ≤ tol || throw(_not_circulant(rtol))
-            abs(cᵣ) > tol && (hits += 1)
+            e = abs(vals[t] - cᵣ)
+            e ≤ tol || throw(_not_circulant(rtol))
+            if abs(cᵣ) > tol
+                hits += 1
+            else
+                e -= abs(cᵣ)
+            end
+            colsum += e
+            rowsum[rows[t]] += e
         end
         hits == expected || throw(_not_circulant(rtol))
+        colmax = max(colmax, colsum)
     end
-    return nothing
+    return sqrt(colmax * max(maximum(rowsum), zero(T)))
 end
 
 """
