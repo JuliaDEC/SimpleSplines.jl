@@ -284,7 +284,7 @@ quadrature_nodes(q::SplineQuadrature) = q.x
     quadrature_weights(q::SplineQuadrature)
 
 The global quadrature weights, scaled by the cell widths, so that
-`sum(quadrature_weights(q)) == L`.
+`sum(quadrature_weights(q)) ≈ L`.
 """
 quadrature_weights(q::SplineQuadrature) = q.w
 

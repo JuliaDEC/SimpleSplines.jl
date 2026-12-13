@@ -16,6 +16,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the mass matrix exactly and that `p + 1` do; from `nq = p + 1` on, the quadrature is exact,
   and the error of `mass_operator` passes unchanged.
 
+### Documentation
+
+- **The docstring of `quadrature_weights` says that the weights sum to the domain length to
+  rounding**, `sum(quadrature_weights(q)) ≈ L`, where it promised `==`.
+
 ## [0.6.5] — 2026-12-13
 
 ### New Features
