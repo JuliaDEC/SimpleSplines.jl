@@ -5,6 +5,20 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — targeting 0.6.4
+
+### Bug Fixes
+
+- **A periodic basis on a uniform mesh of huge width builds again.** The bound on the distance
+  of the mass matrix from its circulant, which sets the cutoff for a zero eigenvalue, took the
+  square root of a product of two sums of entries. On a mesh of 16 cells of degree 3, the
+  product exceeded `floatmax(T)` from a width between `1e170` and `1e172` in `Float64`, and
+  between `1e27` and `1e28` in `Float32`. The bound and the cutoff then became `Inf`, every
+  eigenvalue counted as zero, and `SplineQuadrature` refused the basis with "the
+  circulant mass matrix has a zero eigenvalue and is not invertible". The bound now takes the
+  two square roots first, so it is finite whenever the sums are. The refusal of a singular
+  matrix is unchanged. The defect appeared in 0.6.2; 0.6.1 and earlier build the basis.
+
 ## [0.6.3] — 2026-12-13
 
 ### Bug Fixes

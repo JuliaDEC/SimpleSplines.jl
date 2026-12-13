@@ -483,7 +483,8 @@ end
 #
 # Each method returns the defect: a bound on the spectral norm of `E = M - C`, with `C` the
 # circulant of `c`. It is `sqrt(‖E‖₁ ‖E‖∞)`, the largest column sum and the largest row sum of
-# `|E|`, which bounds `‖E‖₂` from above (Hölder).
+# `|E|`, which bounds `‖E‖₂` from above (Hölder). The two roots are taken before the product,
+# which would exceed `floatmax(T)` on a mesh of huge width.
 #
 # The generic check: every entry against the first column. Quadratic, which for a dense
 # matrix is what the question costs.
@@ -501,7 +502,7 @@ function _check_circulant(M::AbstractMatrix{T}, c::Vector{T}, n::Int, rtol) wher
         end
         colmax = max(colmax, colsum)
     end
-    return sqrt(colmax * maximum(rowsum))
+    return sqrt(colmax) * sqrt(maximum(rowsum))
 end
 
 # A `Circulant` is circulant by construction — there is no entry that could disagree with the
@@ -547,7 +548,7 @@ function _check_circulant(M::SparseMatrixCSC{T}, c::Vector{T}, n::Int, rtol) whe
         hits == expected || throw(_not_circulant(rtol))
         colmax = max(colmax, colsum)
     end
-    return sqrt(colmax * max(maximum(rowsum), zero(T)))
+    return sqrt(colmax) * sqrt(max(maximum(rowsum), zero(T)))
 end
 
 """
