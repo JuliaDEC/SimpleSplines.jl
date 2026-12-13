@@ -353,6 +353,19 @@ Random.seed!(0x2f7a91c4)
         ŵ = zeros(ComplexF64, nbasis(B))
         @test l2_projection!(ŵ, q, f) === ŵ
         @test norm(ŵ - ẑ) ≤ tol(ẑ)
+        # `l2_projection!` keeps the element type of its target.
+        @test_throws r"^InexactError: Float64\(.+im\)$" l2_projection!(zeros(nbasis(B)), q, f)
+    end
+
+    @testset "$(rpad("projection: a function of mixed return types gives Float64 data",76))" begin
+        q = PolarSplineQuadrature(B)
+        # The sample is a `Vector{Real}`; the coefficients must still be concrete.
+        fmix(x) = x[1] < 0.5 ? 2 : 0.3 * sin(x[2])
+        ffloat(x) = float(fmix(x))
+        û = l2_projection(q, fmix)
+        @test eltype(û) == Float64
+        @test isapprox(û, l2_projection(q, ffloat); rtol = 8 * eps())
+        @test evaluate(B, û, (0.3, 0.2)) isa Float64
     end
 
     @testset "$(rpad("a homogeneous-Dirichlet rim composes with the pole triangle",76))" begin
