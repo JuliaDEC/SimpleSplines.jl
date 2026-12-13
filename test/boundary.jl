@@ -52,8 +52,11 @@ using Test
         @test boundary_conditions((:free, Natural())) == (Free(), Natural())
 
         # Periodic identifies the two ends, so it is not a per-end condition
-        @test_throws ArgumentError boundary_conditions((Periodic(), Dirichlet()))
-        @test_throws ArgumentError boundary_conditions((:periodic, :periodic))
+        @test_throws r"^ArgumentError: Periodic identifies the two ends of the domain, so it cannot be given for one end only; pass `Periodic\(\)` for the whole axis$" boundary_conditions((
+            Periodic(), Dirichlet()))
+        # given for both ends, it is one condition on the axis, not a pair
+        @test_throws r"^ArgumentError: Periodic identifies the two ends of the domain, so it is one condition on the axis rather than a pair; pass `Periodic\(\)` instead of `\(Periodic\(\), Periodic\(\)\)`$" boundary_conditions((
+            :periodic, :periodic))
     end
 
     @testset "$(rpad("renamed and unknown symbols fail loudly",76))" begin

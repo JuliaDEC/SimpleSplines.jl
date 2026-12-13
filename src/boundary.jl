@@ -328,6 +328,9 @@ boundary_conditions(s::Symbol) = boundary_conditions(BoundaryCondition(s))
 
 function boundary_conditions(bcs::Tuple{Any, Any})
     left, right = BoundaryCondition(bcs[1]), BoundaryCondition(bcs[2])
+    (left isa Periodic && right isa Periodic) && throw(ArgumentError(
+        "Periodic identifies the two ends of the domain, so it is one condition on the axis " *
+        "rather than a pair; pass `Periodic()` instead of `(Periodic(), Periodic())`"))
     (left isa Periodic || right isa Periodic) && throw(ArgumentError(
         "Periodic identifies the two ends of the domain, so it cannot be given for one " *
         "end only; pass `Periodic()` for the whole axis"))

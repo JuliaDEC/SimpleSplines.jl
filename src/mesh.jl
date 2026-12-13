@@ -345,7 +345,9 @@ RandomMesh(n::Integer; kwargs...) = RandomMesh(n, 2convert(Float64, π); kwargs.
 function _random_breakpoints(::Type{T}, n::Integer, a::T, b::T, seed::UInt,
         spread::T) where {T}
     rng = Xoshiro(seed)
-    w = [one(T) + spread * rand(rng, T) for _ in 1:n]
+    # One `Float64` draw per cell, rounded to `T`, so that one seed gives the same mesh, to
+    # the rounding of `T`, in every element type.
+    w = [one(T) + spread * T(rand(rng)) for _ in 1:n]
     w .*= (b - a) / sum(w)
     y = Vector{T}(undef, n + 1)
     y[1] = a

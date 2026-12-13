@@ -15,8 +15,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or more. Below `nq = p + 1` the message now says that `nq` points per cell do not integrate
   the mass matrix exactly and that `p + 1` do; from `nq = p + 1` on, the quadrature is exact,
   and the error of `mass_operator` passes unchanged.
+- **`boundary_conditions((Periodic(), Periodic()))` says what is wrong with it.** The pair
+  raised the error for a `Periodic()` at one end only; it now says that `Periodic()` is one
+  condition on the axis and is given once, not as a pair.
 
 ### Changed
+
+- **A `RandomMesh` draws its cell widths as `Float64` numbers and rounds them to its element
+  type**, so one seed gives the same mesh in every element type, to the rounding of that type.
+  A `Float64` mesh does not change. A `Float32` or a `Float16` mesh moves by a few ulp for
+  about half the seeds, and a `BigFloat` mesh changes outright: it drew its widths from the
+  `BigFloat` stream, which is unrelated to the `Float64` one.
 
 - **The module imports every name it takes from a dependency by name**, in place of a bare
   `using` of BandedMatrices, ContinuumArrays, FFTW, LinearAlgebra, QuadratureRules, Random and
