@@ -5,6 +5,17 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Bug Fixes
+
+- **A `SplineQuadrature` whose mass matrix is singular gives advice that holds for its `nq`.**
+  The constructor rewrote every `ArgumentError` of `mass_operator` into a message that ended
+  "Use nq ≥ p+1 for an exact mass matrix, or at least nq ≥ 2", also where `nq` was already 2
+  or more. Below `nq = p + 1` the message now says that `nq` points per cell do not integrate
+  the mass matrix exactly and that `p + 1` do; from `nq = p + 1` on, the quadrature is exact,
+  and the error of `mass_operator` passes unchanged.
+
 ## [0.6.5] — 2026-12-13
 
 ### New Features

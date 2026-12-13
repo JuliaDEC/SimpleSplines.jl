@@ -336,4 +336,13 @@ include("helpers/meshes.jl")
         @test_throws ArgumentError SplineQuadrature(b; nq = 0)
         @test_throws ArgumentError SplineQuadrature(b; dmax = -1)
     end
+
+    @testset "$(rpad("a singular mass matrix names the nq that integrates it exactly",76))" begin
+        # Four cubic B-splines on one cell against two points: the matrix has rank two. The
+        # advice is nq ≥ p + 1, which integrates the mass matrix exactly, whatever nq is in use.
+        @test_throws r"^ArgumentError: the mass matrix assembled with nq = 2 points per cell is not usable for a degree-3 basis on 1 cells: .*; nq = 2 does not integrate it exactly, nq ≥ 4 does, which makes it positive definite$" SplineQuadrature(
+            BSplineBasis(UniformMesh(1, 1.0), 3); nq = 2)
+        @test_throws r"^ArgumentError: the mass matrix assembled with nq = 1 points per cell is not usable for a degree-1 basis on 16 cells: .*; nq = 1 does not integrate it exactly, nq ≥ 2 does, which makes it positive definite$" SplineQuadrature(
+            PeriodicBSplineBasis(GradedMesh(16, 1.0), 1); nq = 1)
+    end
 end

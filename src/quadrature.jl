@@ -248,16 +248,17 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
         # The representation of the mass matrix is chosen by the basis: circulant, hence
         # diagonalised by the Fourier transform, for a periodic basis on a uniform mesh; a
         # cyclic banded LU for a periodic basis on any other mesh; a banded Cholesky for a
-        # bounded basis. Too coarse a quadrature makes M singular rather than merely
-        # inexact, and `mass_operator` says so by name.
+        # bounded basis. Too coarse a quadrature can make M singular rather than merely
+        # inexact. With nq ≥ p + 1 the quadrature integrates M exactly, so the error is passed
+        # on as it is; below that, the advice names the nq that does.
         mass = try
             mass_operator(M, basis)
         catch err
-            err isa ArgumentError && throw(ArgumentError(
+            (err isa ArgumentError && nq ≤ p) || rethrow()
+            throw(ArgumentError(
                 "the mass matrix assembled with nq = $(nq) points per cell is not usable " *
-                "for a degree-$(p) basis on $(n) cells: $(err.msg). Use nq ≥ $(p + 1) for " *
-                "an exact mass matrix, or at least nq ≥ 2"))
-            rethrow()
+                "for a degree-$(p) basis on $(n) cells: $(err.msg); nq = $(nq) does not " *
+                "integrate it exactly, nq ≥ $(p + 1) does, which makes it positive definite"))
         end
 
         # ∫ φ_i dx is a constant of the discretisation like the mass matrix, so it is
