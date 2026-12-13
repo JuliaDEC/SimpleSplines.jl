@@ -5,6 +5,14 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### New Features
+
+- **`ContractWorkspace` and `KroneckerMassWorkspace` are declared `public`.** They are the
+  types that `contract_workspace` and `mass_workspace` return, so a downstream package can
+  name them, for example in a struct field, as part of the API. Neither is exported.
+
 ## [0.6.5] — 2026-12-13
 
 ### New Features
