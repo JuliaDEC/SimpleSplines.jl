@@ -39,6 +39,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A `FactorizedMass` of an integer matrix solves an integer right-hand side.** Its element
   type was that of the matrix, so `\` allocated an integer result, and writing the solution
   into it raised an `InexactError`.
+- **A `FactorizedMass` of a complex matrix builds on Julia 1.14 and later.** It factorised
+  `Symmetric(M)`, which SparseArrays refuses for a complex sparse matrix from 1.14, so every
+  complex matrix raised an `ArgumentError`, with `kernel = :reject` as well as `:project`; 0.6.4
+  has the defect. It now factorises `Hermitian(M)`. A complex matrix whose upper triangle is not
+  real raises an `ArgumentError` on every Julia version, as it did on 1.12 and 1.13, rather than
+  being solved as the Hermitian matrix its upper triangle defines. A real matrix, and a complex
+  matrix of real content, build as before.
 
 ### Changed
 

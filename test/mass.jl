@@ -660,6 +660,18 @@ Random.seed!(0x2f7a91c4)
         A = sparse([4 1 0 1; 1 4 1 0; 0 1 4 1; 1 0 1 4])
         @test FactorizedMass(A) isa FactorizedMass{Float64}
         @test FactorizedMass(A) \ [1, 2, 3, 4] ≈ Matrix(A) \ [1, 2, 3, 4] rtol = 8 * eps()
+
+        # a complex positive-definite matrix, which CHOLMOD factorises as Hermitian from its
+        # upper triangle; a symmetric imaginary part is not real there and would be solved as a
+        # different matrix, so it is rejected in either mode. `D` keeps 𝟙 in the kernel of `P`.
+        y = [1, 2, 3, 4]
+        @test FactorizedMass(complex(A)) isa FactorizedMass{ComplexF64}
+        @test FactorizedMass(complex(A)) \ complex(y) ≈ Matrix(A) \ y rtol = 8 * eps()
+        D = sparse([1 -1 0 0; -1 1 0 0; 0 0 0 0; 0 0 0 0])
+        @test_throws r"^ArgumentError: the upper triangle of a complex mass matrix must be real" FactorizedMass(
+            A + im * D)
+        @test_throws r"^ArgumentError: the upper triangle of a complex mass matrix must be real" FactorizedMass(
+            P + im * D; kernel = :project)
     end
 
     @testset "$(rpad("a BigFloat periodic basis on a graded mesh is solved",76))" begin
