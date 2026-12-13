@@ -256,7 +256,9 @@ struct PolarSplineBasis{T, PT <: TensorProductBasis{T, 2}} <: AbstractSplineBasi
         dN2 = evaluate(radial, 2, a, 1)
 
         θ = nodes(angular)
-        ψ = T[2π * (k - 1) / 3 for k in 1:3]
+        # π is rounded in `T`, so a wider type than `Float64` keeps its full accuracy; in
+        # `Float32` and `Float64` the angles are those of `2π`, bit for bit.
+        ψ = T[2 * (k - 1) * T(π) / 3 for k in 1:3]
 
         # The smallest vertex radius that keeps λ⁽²⁾ non-negative; see the docstring.
         r = 2 / dN2
@@ -855,18 +857,26 @@ The load is one sparse matrix-vector product against the tabulation, and the sol
 sparse Cholesky of [`mass_operator`](@ref). Neither has the Kronecker shortcut of a
 tensor-product projection, and that is the cost of the pole.
 """
+# The coefficients take the wider of the quadrature's and the sample's element type, so a
+# complex `f` gives complex coefficients, as on a `SplineQuadrature`.
 function l2_projection(q::PolarSplineQuadrature, f)
-    l2_projection!(Vector{eltype(q)}(undef, nbasis(q)), q, f)
+    F = _polar_sample(q, f)
+    û = Vector{promote_type(eltype(q), eltype(F))}(undef, nbasis(q))
+    return l2_projection!(û, q, F)
 end
 
 function l2_projection!(û::AbstractVector, q::PolarSplineQuadrature, f)
     length(û) == nbasis(q) || throw(DimensionMismatch(
         "the coefficient vector has $(length(û)) entries but the basis has $(nbasis(q))"))
-    F = f isa AbstractVector ? f :
-        vec([f(pt) for pt in Iterators.product(quadrature_nodes(q)...)])
+    F = _polar_sample(q, f)
     length(F) == length(q.w) || throw(DimensionMismatch(
         "the sample has $(length(F)) entries but the quadrature grid has $(length(q.w))"))
     copyto!(û, basis_values(q, (0, 0)) * (F .* q.w))
     mass_solve!(û, q.mass, û)
     return û
+end
+
+_polar_sample(q::PolarSplineQuadrature, f::AbstractVector) = f
+function _polar_sample(q::PolarSplineQuadrature, f)
+    vec([f(pt) for pt in Iterators.product(quadrature_nodes(q)...)])
 end

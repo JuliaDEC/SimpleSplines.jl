@@ -329,6 +329,32 @@ Random.seed!(0x2f7a91c4)
         @test_throws DimensionMismatch l2_projection!(zeros(nbasis(B) + 1), q, x -> 1.0)
     end
 
+    @testset "$(rpad("projection: complex data, against its real and imaginary parts",76))" begin
+        q = PolarSplineQuadrature(B)
+        # Two parts of their own, neither a multiple of the other nor in the space exactly.
+        fr(x) = cos(3 * x[1]) * sin(x[2]) + 0.4
+        fi(x) = x[1]^2 * cos(2 * x[2]) - 0.7
+        f(x) = complex(fr(x), fi(x))
+
+        x̂ = l2_projection(q, fr)
+        ŷ = l2_projection(q, fi)
+        # The complex solve and the two real ones round differently; both are backward stable,
+        # so they differ by at most a few eps times the condition number of the mass matrix.
+        κ = cond(Matrix(mass_matrix(q)))
+        tol(v) = 8 * κ * eps() * norm(v)
+
+        ẑ = l2_projection(q, f)
+        @test eltype(ẑ) == ComplexF64
+        @test norm(ẑ - (x̂ + im * ŷ)) ≤ tol(ẑ)
+
+        F = vec([f(pt) for pt in Iterators.product(quadrature_nodes(q)...)])
+        @test norm(l2_projection(q, F) - ẑ) ≤ tol(ẑ)
+
+        ŵ = zeros(ComplexF64, nbasis(B))
+        @test l2_projection!(ŵ, q, f) === ŵ
+        @test norm(ŵ - ẑ) ≤ tol(ẑ)
+    end
+
     @testset "$(rpad("a homogeneous-Dirichlet rim composes with the pole triangle",76))" begin
         rim = RecombinedBSplineBasis(radial, Free(), Dirichlet())
         D = PolarSplineBasis(rim, angular)
@@ -448,4 +474,21 @@ end
 
     # a point that is not a floating-point type: the promotion of the basis and the point
     @test (@inferred evaluate(B, û, (1 // 2, 1 // 3))) isa Float64
+end
+
+@testset "$(rpad("a BigFloat basis keeps its own precision at the pole",80))" begin
+    T = BigFloat
+    p = 3
+    B = PolarSplineBasis(BSplineBasis(UniformMesh(10, T(0) .. T(1)), p),
+        PeriodicBSplineBasis(UniformMesh(16, T(0) .. 2 * T(π)), p))
+
+    # The basis is a partition of unity; near the pole the three triangle functions carry the
+    # whole sum. Each value is a sum of at most (p+1)² rounded products, hence the bound. Pole
+    # angles rounded in Float64 leave a defect of about eps(Float64), far above it.
+    for s in (T(0), T(1) / 40, T(1) / 7), θ in range(T(0), 2 * T(π); length = 9)
+
+        _, vals = evaluate_all(B, (s, θ))
+        @test eltype(vals) == T
+        @test abs(sum(vals) - 1) ≤ 4 * (p + 1)^2 * eps(T)
+    end
 end
