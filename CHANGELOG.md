@@ -7,8 +7,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### New Features
+
+- **`mul!(y, op::KroneckerMass, x, work)` applies the operator without allocating,** through
+  the buffers of a `mass_workspace(op, eltype(y))`, as the workspace form of `mass_solve!`
+  solves with it. The product runs along the axes by recursion on the tuple of factors, as
+  the solve does, where it indexed that tuple with a run-time index and dispatched on every
+  axis. `mul!(y, op, x)` builds the workspace on each call; it allocated two buffers per axis
+  and a reshaped array header. `scripts/kronecker_mul_cost.jl` measures both forms; on a
+  `BSplineBasis ⊗ PeriodicBSplineBasis` of 19 × 16 functions, in `Float64`, the `mul!` of
+  `eccf982` allocates 1488 bytes, and the new one 800 bytes without and 0 bytes with a
+  workspace, in the same time. The results agree bit for bit.
+
 ### Bug Fixes
 
+- **`mul!(y, op::KroneckerMass, x)` refuses an `x` of another length than `y`** with a
+  `DimensionMismatch`, as `mass_solve!` does. A shorter `x` was copied into the front of `y`
+  and the product of that array returned; a longer one raised a `BoundsError`.
 - **A `SplineQuadrature` whose mass matrix is singular gives advice that holds for its `nq`.**
   The constructor rewrote every `ArgumentError` of `mass_operator` into a message that ended
   "Use nq ≥ p+1 for an exact mass matrix, or at least nq ≥ 2", also where `nq` was already 2

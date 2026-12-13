@@ -471,20 +471,17 @@ function _apply_along!(f!, A::AbstractArray, dims::NTuple{D, Int}, op, k::Intege
     return A
 end
 
-# The form with buffers of its own, allocated once for the axis.
-function _apply_along!(f!, A::AbstractArray{T}, op, k::Integer) where {T}
-    nk = size(A, k)
-    _apply_along!(f!, A, size(A), op, k, Vector{T}(undef, nk), Vector{T}(undef, nk))
+# `f!` along every axis, one axis per call: `mass_solve!` for a solve, `_mul_factor!` for a
+# product. Recursion on the tuples rather than a loop over `1:D`: the axes need not have the
+# same operator type, and indexing that tuple with a loop variable dispatches dynamically,
+# which allocates.
+_apply_axes!(f!, y, dims, ::Tuple{}, ::Tuple{}, ::Tuple{}, k) = y
+function _apply_axes!(f!, y, dims, ops::Tuple, src::Tuple, dst::Tuple, k)
+    _apply_along!(f!, y, dims, first(ops), k, first(src), first(dst))
+    _apply_axes!(f!, y, dims, Base.tail(ops), Base.tail(src), Base.tail(dst), k + 1)
 end
 
-# The solves along the axes, one axis per call. Recursion on the tuples rather than a loop
-# over `1:D`: the axes need not have the same operator type, and indexing that tuple with a
-# loop variable dispatches dynamically, which allocates.
-_solve_axes!(y, dims, ::Tuple{}, ::Tuple{}, ::Tuple{}, k) = y
-function _solve_axes!(y, dims, ops::Tuple, src::Tuple, dst::Tuple, k)
-    _apply_along!(mass_solve!, y, dims, first(ops), k, first(src), first(dst))
-    _solve_axes!(y, dims, Base.tail(ops), Base.tail(src), Base.tail(dst), k + 1)
-end
+_mul_factor!(out, op::MassOperator, in) = mul!(out, mass_matrix(op), in)
 
 struct KroneckerMassWorkspace{T, D}
     src::NTuple{D, Vector{T}}
@@ -499,17 +496,18 @@ Base.eltype(::KroneckerMassWorkspace{T}) where {T} = T
 @doc raw"""
     mass_workspace(op::KroneckerMass, T)
     mass_solve!(y, op::KroneckerMass, x, work)
+    mul!(y, op::KroneckerMass, x, work)
 
-A workspace of element type `T` for [`mass_solve!`](@ref) on `op`, and the solve that uses it,
-which allocates nothing unless an axis of `op` is a [`FactorizedMass`](@ref), whose solve
-allocates a CHOLMOD temporary.
+A workspace of element type `T` for [`mass_solve!`](@ref) and `mul!` on `op`, and the solve and
+the product that use it. The product allocates nothing; the solve allocates nothing unless an
+axis of `op` is a [`FactorizedMass`](@ref), whose solve allocates a CHOLMOD temporary.
 
 The workspace holds two buffers of `size(mass_factors(op)[k], 1)` entries for each axis `k`.
-The solve takes `y` and `x` as arrays of the size of the tensor-product basis, or as vectors of
+Both take `y` and `x` as arrays of the size of the tensor-product basis, or as vectors of
 `size(op, 1)` entries, and `y === x` is allowed. A `y` or an `x` of another length raises a
 `DimensionMismatch`; a workspace whose element type is not `eltype(y)`, or whose buffer
-lengths do not fit `op`, raises an `ArgumentError`. `mass_solve!(y, op, x)` builds a
-workspace of `eltype(y)` on each call.
+lengths do not fit `op`, raises an `ArgumentError`. `mass_solve!(y, op, x)` and
+`mul!(y, op, x)` build a workspace of `eltype(y)` on each call.
 
 A workspace belongs to one task. It does not make the operator safe for two tasks: a
 [`CirculantMass`](@ref) factor holds a scratch vector of its own, which every solve writes.
@@ -530,8 +528,29 @@ function mass_workspace(op::KroneckerMass{T, D}, ::Type{S}) where {T, D, S}
         map(n -> Vector{S}(undef, n), op.dims))
 end
 
-function mass_solve!(y::AbstractArray, op::KroneckerMass{T, D}, x::AbstractArray,
-        work::KroneckerMassWorkspace) where {T, D}
+function mass_solve!(y::AbstractArray, op::KroneckerMass, x::AbstractArray,
+        work::KroneckerMassWorkspace)
+    _check_workspace(y, op, x, work)
+    y === x || copyto!(y, x)
+    return _apply_axes!(mass_solve!, y, op.dims, op.ops, work.src, work.dst, 1)
+end
+
+function mass_solve!(y::AbstractArray, op::KroneckerMass, x::AbstractArray)
+    mass_solve!(y, op, x, mass_workspace(op, eltype(y)))
+end
+
+function LinearAlgebra.mul!(y::AbstractArray, op::KroneckerMass, x::AbstractArray,
+        work::KroneckerMassWorkspace)
+    _check_workspace(y, op, x, work)
+    y === x || copyto!(y, x)
+    return _apply_axes!(_mul_factor!, y, op.dims, op.ops, work.src, work.dst, 1)
+end
+
+function LinearAlgebra.mul!(y::AbstractArray, op::KroneckerMass, x::AbstractArray)
+    mul!(y, op, x, mass_workspace(op, eltype(y)))
+end
+
+function _check_workspace(y, op::KroneckerMass, x, work::KroneckerMassWorkspace)
     eltype(work) === eltype(y) || throw(ArgumentError(
         "the workspace has element type $(eltype(work)) but the array has element type " *
         "$(eltype(y))"))
@@ -543,23 +562,7 @@ function mass_solve!(y::AbstractArray, op::KroneckerMass{T, D}, x::AbstractArray
         "the array has $(length(y)) entries but the operator acts on $(op.dims)"))
     length(x) == length(y) || throw(DimensionMismatch(
         "the argument has $(length(x)) entries but the operator acts on $(op.dims)"))
-    y === x || copyto!(y, x)
-    _solve_axes!(y, op.dims, op.ops, work.src, work.dst, 1)
-    return y
-end
-
-function mass_solve!(y::AbstractArray, op::KroneckerMass, x::AbstractArray)
-    mass_solve!(y, op, x, mass_workspace(op, eltype(y)))
-end
-
-function LinearAlgebra.mul!(y::AbstractArray, op::KroneckerMass{T, D},
-        x::AbstractArray) where {T, D}
-    y === x || copyto!(y, x)
-    Y = reshape(y, op.dims)
-    for k in 1:D
-        _apply_along!((o, A, i) -> mul!(o, mass_matrix(A), i), Y, op.ops[k], k)
-    end
-    return y
+    return nothing
 end
 
 _masstype(op::MassOperator, x) = promote_type(eltype(op), eltype(x))
@@ -865,7 +868,7 @@ function contract!(L::AbstractArray, q::TensorProductQuadrature{T, D},
 end
 
 # The contraction, one axis per call. Recursion on the tuple rather than a loop over `1:D`,
-# for the reason of `_solve_axes!`: the axes need not have the same quadrature type.
+# for the reason of `_apply_axes!`: the axes need not have the same quadrature type.
 # `src` holds an array of `n` entries whose first axis is the quadrature axis of `first(qs)`.
 # Each step writes `Φ * M` into `dst` transposed, as a (rest, N_k) array, which cycles the
 # contracted axis to the back; after the last step the axes are back in order, and the
