@@ -9,6 +9,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### New Features
 
+- **`ContractWorkspace` and `KroneckerMassWorkspace` are declared `public`.** They are the
+  types that `contract_workspace` and `mass_workspace` return, so a downstream package can
+  name them, for example in a struct field, as part of the API. Neither is exported. Both
+  have a docstring, listed on the Library page, which states that the type parameters are part
+  of the API (`KroneckerMassWorkspace{T, D}`, and `ContractWorkspace{T, MW}` with `MW` a
+  `KroneckerMassWorkspace{T, D}` or `Nothing`) and that the constructors are internal: obtain a
+  workspace from `mass_workspace` or `contract_workspace`.
 - **`mul!(y, op::KroneckerMass, x, work)` applies the operator without allocating,** through
   the buffers of a `mass_workspace(op, eltype(y))`, as the workspace form of `mass_solve!`
   solves with it. The product runs along the axes by recursion on the tuple of factors, as
