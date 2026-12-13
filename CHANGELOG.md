@@ -32,11 +32,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `DimensionMismatch`, as `mass_solve!` does. A shorter `x` was copied into the front of `y`
   and the product of that array returned; a longer one raised a `BoundsError`.
 - **A `SplineQuadrature` whose mass matrix is singular gives advice that holds for its `nq`.**
-  The constructor rewrote every `ArgumentError` of `mass_operator` into a message that ended
-  "Use nq ≥ p+1 for an exact mass matrix, or at least nq ≥ 2", also where `nq` was already 2
-  or more. Below `nq = p + 1` the message now says that `nq` points per cell do not integrate
-  the mass matrix exactly and that `p + 1` do; from `nq = p + 1` on, the quadrature is exact,
-  and the error of `mass_operator` passes unchanged.
+  The constructor rewrote every `ArgumentError` of `mass_operator` into a message that quoted
+  the inner error and ended "Use nq ≥ p+1 for an exact mass matrix, or at least nq ≥ 2", also
+  where `nq` was already 2 or more. For a periodic basis on a uniform mesh the quoted error
+  advises `kernel = :project`, a keyword `SplineQuadrature` does not take. Below `nq = p + 1`
+  the message now says that `nq` points per cell do not integrate the mass matrix exactly and
+  that `p + 1` do, without the quotation; from `nq = p + 1` on, the quadrature is exact, and
+  the error of `mass_operator` passes unchanged.
 - **`boundary_conditions((Periodic(), Periodic()))` says what is wrong with it.** The pair
   raised the error for a `Periodic()` at one end only; it now says that `Periodic()` is one
   condition on the axis and is given once, not as a pair.

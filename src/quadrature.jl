@@ -257,8 +257,9 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
             err isa ArgumentError && nq ≤ p &&
                 throw(ArgumentError(
                     "the mass matrix assembled with nq = $(nq) points per cell is not usable " *
-                    "for a degree-$(p) basis on $(n) cells: $(err.msg); nq = $(nq) does not " *
-                    "integrate it exactly, nq ≥ $(p + 1) does, which makes it positive definite"))
+                    "for a degree-$(p) basis on $(n) cells: it is not positive definite; " *
+                    "nq = $(nq) does not integrate it exactly, nq ≥ $(p + 1) does, which " *
+                    "makes it positive definite"))
             rethrow()
         end
 

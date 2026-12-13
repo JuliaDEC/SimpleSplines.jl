@@ -580,7 +580,7 @@ end
     for T in (Float32, Float64), B in (basis_2d(T), basis_3d(T))
 
         op = mass_operator(TensorProductQuadrature(B))
-        x = randn(T, size(B)...)
+        x = T.(randn(size(B)...))
         work = mass_workspace(op, T)
         y = similar(x)
         @test (@inferred mul!(y, op, x, work)) === y
