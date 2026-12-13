@@ -1035,23 +1035,21 @@ end
 #
 # Where `|x - a| / L` exceeds about `1 / eps`, the quotient `fld(x - a, L)` is itself rounded
 # and misses by whole periods, so one pass leaves the point outside, and the rounding of its
-# result, many periods wide, loses the periodic image. The far path therefore first takes the
-# remainder of `x` by `L` exactly, by long division: for `P = L * 2^k`, from the largest `k`
-# with `P ≤ |x|` down to `k = 0`, it moves `x` towards zero by `P` wherever `|x| ≥ P`. Each step
-# has `P ≤ |x| < 2P`, so its subtraction is exact (Sterbenz), also for a subnormal `L`, and it
-# has derivative one. The remainder lies in (-L, L), as that of `rem`, and with `a = 0` the
-# result is `mod(x, L)`. The passes after it bring it onto [a,a+L); on a domain of positive
-# width `|a| / L` is below about `2^53`, so their quotient stays finite. They take it with
-# `div`, not `fld`: the float `fld(d, L)` forms `d - mod(d, L)`, which can overflow near
-# `-floatmax` (`fld(-floatmax, 2.3e306)` is `-Inf`, not -78), while `div` forms
-# `d - rem(d, L)`, which cannot exceed `|d|`; the guards and the next pass take up the sign of
-# the remainder. A NaN point stays NaN, and an infinite one becomes NaN, as with `mod`.
+# result, many periods wide, loses the periodic image. On a domain of subnormal length, or
+# near `-floatmax` on a long one (`fld(-floatmax, 2.3e306)` is `-Inf`), the quotient overflows.
+# A point in one of these cases first takes the remainder of `x` by `L` exactly, by long
+# division: for `P = L * 2^k`, from the largest `k` with `P ≤ |x|` down to `k = 0`, it moves
+# `x` towards zero by `P` wherever `|x| ≥ P`. Each step has `P ≤ |x| < 2P`, so its subtraction
+# is exact (Sterbenz), also for a subnormal `L`, and it has derivative one, which `rem` of a
+# dual number does not: ForwardDiff gives it a NaN partial. The remainder lies in (-L, L), and
+# one pass brings it onto [a,a+L); with `a = 0` the result is `mod(x, L)`. A NaN point stays
+# NaN, and an infinite one becomes NaN, as with `mod`.
 #
 # A `Rational` point is reduced by `mod`, which is exact for it and has no derivative to keep;
 # the product in the pass could overflow its integers.
 #
-# The loop is in its own function, which a point reaches only when one pass leaves it
-# outside, so that the fast path and the one pass stay small enough to inline.
+# The far case is in its own function, so that the fast path and the one pass stay small
+# enough to inline.
 _reduce_argument(::BSplineBasis, x) = x
 function _reduce_argument(b::PeriodicBSplineBasis, x)
     a = leftendpoint(domain(b))
@@ -1059,14 +1057,14 @@ function _reduce_argument(b::PeriodicBSplineBasis, x)
     x̃ = x - zero(L)
     a ≤ x̃ < a + L && return x̃
     x̃ isa Rational && return a + mod(x̃ - a, L)
-    r = _reduce_pass(fld, a, L, x̃)
+    r = _reduce_pass(a, L, x̃)
     a ≤ r < a + L && return r
     return _reduce_far(a, L, x̃)
 end
 
-# One pass: subtract the whole periods by the quotient `quot`, then correct a seam rounding.
-function _reduce_pass(quot, a, L, x̃)
-    x̃ = fma(-L, quot(x̃ - a, L), x̃)
+# One pass: subtract the whole periods, then correct a seam rounding.
+function _reduce_pass(a, L, x̃)
+    x̃ = fma(-L, fld(x̃ - a, L), x̃)
     x̃ < a && (x̃ += L)
     x̃ < a + L && return x̃
     y = x̃ - L
@@ -1088,10 +1086,7 @@ end
             P /= 2
         end
     end
-    while !(a ≤ x̃ < a + L || isnan(x̃))
-        x̃ = _reduce_pass(div, a, L, x̃)
-    end
-    return x̃
+    return _reduce_pass(a, L, x̃)
 end
 
 # Whether a point carries any of the basis at all. A periodic basis reduces its argument, so
