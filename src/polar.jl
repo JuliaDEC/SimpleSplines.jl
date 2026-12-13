@@ -256,8 +256,7 @@ struct PolarSplineBasis{T, PT <: TensorProductBasis{T, 2}} <: AbstractSplineBasi
         dN2 = evaluate(radial, 2, a, 1)
 
         θ = nodes(angular)
-        # π is rounded in `T`, so a wider type than `Float64` keeps its full accuracy; in
-        # `Float32` and `Float64` the angles are those of `2π`, bit for bit.
+        # π is rounded in `T`, so a type wider than `Float64` keeps its full accuracy here.
         ψ = T[2 * (k - 1) * T(π) / 3 for k in 1:3]
 
         # The smallest vertex radius that keeps λ⁽²⁾ non-negative; see the docstring.
@@ -857,9 +856,9 @@ The load is one sparse matrix-vector product against the tabulation, and the sol
 sparse Cholesky of [`mass_operator`](@ref). Neither has the Kronecker shortcut of a
 tensor-product projection, and that is the cost of the pole.
 """
-# The coefficients take the wider of the quadrature's and the sample's element type, so a
-# complex `f` gives complex coefficients, as on a `SplineQuadrature`.
 function l2_projection(q::PolarSplineQuadrature, f)
+    # The coefficients take the wider of the quadrature's and the sample's element type, so a
+    # complex `f` gives complex coefficients, as on a `SplineQuadrature`.
     F = _polar_sample(q, f)
     û = Vector{promote_type(eltype(q), eltype(F))}(undef, nbasis(q))
     return l2_projection!(û, q, F)
