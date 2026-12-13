@@ -78,6 +78,7 @@ export TensorProductBasis, TensorProductQuadrature, KroneckerMass, ⊗
 export bases, quadratures, mass_factors, mass_workspace, contract, contract!,
        contract_workspace
 export quadrature_sample, quadrature_grid_size
+public ContractWorkspace, KroneckerMassWorkspace
 
 include("tensorproduct.jl")
 
