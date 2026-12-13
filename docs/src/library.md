@@ -131,6 +131,7 @@ mass_operator
 mass_factors
 mass_solve!
 mass_workspace
+KroneckerMassWorkspace
 ```
 
 ## Tensor products
@@ -146,6 +147,7 @@ quadrature_sample
 contract
 contract!
 contract_workspace
+ContractWorkspace
 ```
 
 ## Polar splines

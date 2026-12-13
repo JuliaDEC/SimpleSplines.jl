@@ -486,6 +486,15 @@ function _solve_axes!(y, dims, ops::Tuple, src::Tuple, dst::Tuple, k)
     _solve_axes!(y, dims, Base.tail(ops), Base.tail(src), Base.tail(dst), k + 1)
 end
 
+"""
+    KroneckerMassWorkspace{T, D}
+
+The type of the workspace that [`mass_workspace`](@ref) returns for a [`KroneckerMass`](@ref)
+of `D` axes: `mass_workspace(op, T)` gives a `KroneckerMassWorkspace{T, D}`, where `T` is the
+element type of its buffers. Both type parameters are part of the API, so that a struct field
+can name the type in full. The constructor is internal; build a workspace with
+[`mass_workspace`](@ref).
+"""
 struct KroneckerMassWorkspace{T, D}
     src::NTuple{D, Vector{T}}
     dst::NTuple{D, Vector{T}}
@@ -769,6 +778,17 @@ function contract(q::TensorProductQuadrature{T, D}, F::AbstractArray{S, D},
         L, q, F, ContractWorkspace(Vector{R}(undef, n), Vector{R}(undef, n), nothing), d)
 end
 
+"""
+    ContractWorkspace{T, MW <: Union{KroneckerMassWorkspace{T}, Nothing}}
+
+The type of the workspace that [`contract_workspace`](@ref) returns: `contract_workspace(q, T)`
+on a [`TensorProductQuadrature`](@ref) of `D` axes gives a
+`ContractWorkspace{T, KroneckerMassWorkspace{T, D}}`, where `T` is the element type of its
+buffers and `MW` the type of its [`mass_workspace`](@ref). Both type parameters are part of the
+API, so that a struct field can name the type in full. `MW = Nothing` marks a workspace without
+a mass solve, which only [`contract`](@ref) builds. The constructors are internal; build a
+workspace with [`contract_workspace`](@ref).
+"""
 struct ContractWorkspace{T, MW <: Union{KroneckerMassWorkspace{T}, Nothing}}
     a::Vector{T}
     b::Vector{T}
