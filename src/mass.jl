@@ -62,7 +62,8 @@ nor banded modulo ``N``, such as the mass matrix of a [`PolarSplineQuadrature`](
 periodic 1D basis takes [`CyclicBandedMass`](@ref) instead, whose solve allocates nothing.
 
 ``\mathbb{M}`` is symmetric positive definite and sparse, and the fill-reducing ordering of
-CHOLMOD keeps the factor sparse too. A solve allocates a temporary.
+CHOLMOD keeps the factor sparse too. A solve allocates a temporary. The operator computes in
+`float(eltype(M))`.
 
 With `kernel = :project` the matrix may be singular instead, with the constant function in
 its kernel, represented by ``\mathbb{1}`` for a partition-of-unity basis. What is factorised
@@ -87,7 +88,8 @@ struct FactorizedMass{T, MT, FT, K} <: MassOperator{T}
             issuccess(F) || throw(ArgumentError(
                 "the mass matrix is not positive definite; the quadrature is too coarse to " *
                 "resolve the basis"))
-            return new{T, MT, typeof(F), :reject}(M, F, T[])
+            R = float(T)
+            return new{R, MT, typeof(F), :reject}(M, F, R[])
         elseif kernel === :project
             return FactorizedMass(_ProjectKernel(), M, ones(T, size(M, 2)))
         end
@@ -99,7 +101,7 @@ struct FactorizedMass{T, MT, FT, K} <: MassOperator{T}
         k = _check_constant_kernel(M, v)
         F = cholesky(Symmetric(M[2:end, 2:end]); check = false)
         _check_definite_minor(F)
-        return new{T, MT, typeof(F), :project}(M, F, k)
+        return new{float(T), MT, typeof(F), :project}(M, F, k)
     end
 end
 
@@ -138,10 +140,10 @@ end
 
 # Row-1 entrywise contribution scale `∑_j |M[1, j]| * |k[j]|` for the dropped-equation
 # check in `_check_constant_kernel`, reading stored entries directly for `SparseMatrixCSC`.
-function _row1_abs_dot(M::SparseMatrixCSC{T}, k::AbstractVector{T}) where {T}
+function _row1_abs_dot(M::SparseMatrixCSC, k::AbstractVector)
     rows = rowvals(M)
     vals = nonzeros(M)
-    s = zero(real(T))
+    s = zero(real(eltype(k)))
     @inbounds for j in axes(M, 2)
         kj = abs(k[j])
         for t in nzrange(M, j)
@@ -153,8 +155,8 @@ function _row1_abs_dot(M::SparseMatrixCSC{T}, k::AbstractVector{T}) where {T}
     return s
 end
 
-function _row1_abs_dot(M::AbstractMatrix{T}, k::AbstractVector{T}) where {T}
-    s = zero(real(T))
+function _row1_abs_dot(M::AbstractMatrix, k::AbstractVector)
+    s = zero(real(eltype(k)))
     @inbounds for j in axes(M, 2)
         s += abs(M[1, j]) * abs(k[j])
     end
@@ -187,11 +189,13 @@ function _check_constant_kernel(M::AbstractMatrix{T},
         "the kernel vector has length $(length(v)), expected $(n)"))
     n ≥ 2 || throw(ArgumentError(
         "kernel = :project requires at least a 2×2 matrix, got $(n)×$(n)"))
-    v_T = Vector{T}(v)
+    # in the element type of the factorisation, whose epsilon is that of its real part
+    R = float(T)
+    v_T = Vector{R}(v)
     all(isfinite, v_T) || throw(ArgumentError(
         "the kernel vector must have finite entries"))
     nv = norm(v_T)
-    nv > zero(T) || throw(ArgumentError(
+    nv > zero(nv) || throw(ArgumentError(
         "the kernel vector must be nonzero"))
     k = v_T ./ nv
     !iszero(k[1]) || throw(ArgumentError(
@@ -201,13 +205,13 @@ function _check_constant_kernel(M::AbstractMatrix{T},
     knorm = norm(k, Inf)
     Mk = M * k
     residual = norm(Mk, Inf)
-    tol = (10 * n * eps(T)) * Mnorm * knorm
+    tol = (10 * n * eps(real(R))) * Mnorm * knorm
     (isfinite(residual) && isfinite(tol) && residual ≤ tol) || throw(ArgumentError(
         "kernel = :project deflates the constants, but M*k has norm $(residual) against a " *
         "tolerance of $(tol); the kernel of this matrix is not what the projection assumes"))
     row1_scale = _row1_abs_dot(M, k)
     res1 = abs(Mk[1])
-    tol1 = (10 * n * eps(T)) * row1_scale
+    tol1 = (10 * n * eps(real(R))) * row1_scale
     (isfinite(res1) && isfinite(tol1) && res1 ≤ tol1) || throw(ArgumentError(
         "kernel = :project deflates the constants, but the dropped equation (M*k)[1] has " *
         "magnitude $(res1) against a row-1 tolerance of $(tol1); the kernel of this matrix " *
