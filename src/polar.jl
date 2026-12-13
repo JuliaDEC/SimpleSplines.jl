@@ -256,7 +256,8 @@ struct PolarSplineBasis{T, PT <: TensorProductBasis{T, 2}} <: AbstractSplineBasi
         dN2 = evaluate(radial, 2, a, 1)
 
         θ = nodes(angular)
-        ψ = T[2π * (k - 1) / 3 for k in 1:3]
+        # π is rounded in `T`, so a type wider than `Float64` keeps its full accuracy here.
+        ψ = T[2 * (k - 1) * T(π) / 3 for k in 1:3]
 
         # The smallest vertex radius that keeps λ⁽²⁾ non-negative; see the docstring.
         r = 2 / dN2
@@ -837,7 +838,9 @@ The coefficient vector of the ``L^2`` projection of `f` onto the polar spline sp
 ``\hat{u} = \mathbb{M}^{-1} \int f \, \Psi_k \, ds \, d\theta``.
 
 `f` may be a function of the coordinate pair `(s, θ)`, or a vector already sampled on the
-flattened quadrature grid.
+flattened quadrature grid. The coefficients of `l2_projection` take the element type of the
+weighted sample, so a complex `f` gives complex coefficients. `l2_projection!` keeps the element
+type of `û`, and a real `û` with a complex `f` raises an `InexactError`.
 
 ```jldoctest
 julia> B = PolarSplineBasis(BSplineBasis(UniformMesh(16, 0 .. 1), 3),
@@ -856,17 +859,27 @@ sparse Cholesky of [`mass_operator`](@ref). Neither has the Kronecker shortcut o
 tensor-product projection, and that is the cost of the pole.
 """
 function l2_projection(q::PolarSplineQuadrature, f)
-    l2_projection!(Vector{eltype(q)}(undef, nbasis(q)), q, f)
+    # The coefficients take the element type of the load vector, so a complex `f` gives complex
+    # coefficients, as on a `SplineQuadrature`.
+    û = _polar_load(q, f)
+    mass_solve!(û, q.mass, û)
+    return û
 end
 
 function l2_projection!(û::AbstractVector, q::PolarSplineQuadrature, f)
     length(û) == nbasis(q) || throw(DimensionMismatch(
         "the coefficient vector has $(length(û)) entries but the basis has $(nbasis(q))"))
+    copyto!(û, _polar_load(q, f))
+    mass_solve!(û, q.mass, û)
+    return û
+end
+
+# The load vector ``\int f \, \Psi_k``. Its element type is that of the weighted sample, which
+# broadcasting makes concrete even when `f` returns values of more than one type.
+function _polar_load(q::PolarSplineQuadrature, f)
     F = f isa AbstractVector ? f :
         vec([f(pt) for pt in Iterators.product(quadrature_nodes(q)...)])
     length(F) == length(q.w) || throw(DimensionMismatch(
         "the sample has $(length(F)) entries but the quadrature grid has $(length(q.w))"))
-    copyto!(û, basis_values(q, (0, 0)) * (F .* q.w))
-    mass_solve!(û, q.mass, û)
-    return û
+    return basis_values(q, (0, 0)) * (F .* q.w)
 end
