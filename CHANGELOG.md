@@ -5,15 +5,16 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.3] — 2026-12-13
 
 ### Bug Fixes
 
 - **`l2_projection` on a `PolarSplineQuadrature` projects complex data.** It allocated the
   coefficients in the quadrature's real element type and raised an `InexactError` on a complex
-  function or sample. The coefficients now take the wider of the two element types, as on a
+  function or sample. The coefficients now take the element type of the weighted sample, as on a
   `SplineQuadrature`, and equal the projection of the real part plus `im` times that of the
-  imaginary part.
+  imaginary part. `l2_projection!` keeps the element type of its target, so a real target with
+  complex data still raises an `InexactError`.
 - **A `PolarSplineBasis` of a type wider than `Float64`, such as `BigFloat`, keeps its own
   precision at the pole.** The angles of the pole triangle were computed from `2π` in `Float64`,
   so the basis was a partition of unity only to about `1e-16`. They are now computed from `π` in
