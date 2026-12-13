@@ -5,6 +5,33 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Performance
+
+- **The mass solve of a periodic basis on a non-uniform mesh allocates nothing.** `mass_operator`
+  returns the new `CyclicBandedMass` for a periodic B- or M-spline basis on a `GradedMesh`, a
+  `RandomMesh` or a `GeneralMesh`, in place of the sparse Cholesky `FactorizedMass`. It
+  factorises the mass matrix, which is banded modulo `N`, with `CyclicBandedLU`, and its
+  `mass_solve!` solves in place, in a strided argument of any element type and through a buffer
+  of its own otherwise. `kernel = :project` checks the kernel and factorises the minor without
+  the first degree of freedom as `FactorizedMass` does, and solves in place as well. So
+  `l2_projection!` on such a `SplineQuadrature`, and the workspace forms of `mass_solve!`,
+  `contract!` and `l2_projection!` on a `TensorProductQuadrature` with such an axis, now
+  allocate nothing. `scripts/cyclic_banded_mass_cost.jl` builds both operators from the same
+  matrices; the `FactorizedMass` rows are the operator of `5ad5bf0`. At `n = 4096` in `Float64`,
+  degree 3: build 965 → 212 µs, solve 73 → 65 µs and 229808 → 0 bytes for the mass matrix;
+  degree 5: 1374 → 302 µs and 87 → 56 µs. The solutions agree to the condition number of the
+  matrix times `eps(T)`.
+- **`FactorizedMass` is unchanged** and remains the operator of a `PolarSplineQuadrature`, whose
+  mass matrix is not banded modulo `N`.
+
+### Bug Fixes
+
+- **A `SplineQuadrature` of a `BigFloat` periodic basis on a non-uniform mesh builds.** CHOLMOD
+  takes only `Float32` and `Float64`, so building the mass operator raised a `TypeError`; the
+  cyclic banded factorisation is generic.
+
 ## [0.6.4] — 2026-12-13
 
 ### Bug Fixes

@@ -16,9 +16,9 @@ Random.seed!(0x2f7a91c4)
             @test mass_operator(SplineQuadrature(PeriodicBSplineBasis(UniformMesh(16, 2π), p))) isa
                   CirculantMass
             @test mass_operator(SplineQuadrature(PeriodicBSplineBasis(GradedMesh(16, 2π), p))) isa
-                  FactorizedMass
+                  CyclicBandedMass
             @test mass_operator(SplineQuadrature(PeriodicBSplineBasis(RandomMesh(16, 2π), p))) isa
-                  FactorizedMass
+                  CyclicBandedMass
         end
     end
 
@@ -85,7 +85,7 @@ Random.seed!(0x2f7a91c4)
             @test norm(S * ones(n), Inf) < 1e-10
 
             op = mass_operator(S, b; kernel = :project)
-            @test op isa (meshtype === UniformMesh ? CirculantMass : FactorizedMass)
+            @test op isa (meshtype === UniformMesh ? CirculantMass : CyclicBandedMass)
             @test size(op) == (n, n)
 
             shifted = Matrix(S) .+ inv(n)
@@ -177,8 +177,11 @@ Random.seed!(0x2f7a91c4)
         @test_throws ArgumentError CirculantMass(P, n; kernel = :project)
         @test_throws ArgumentError SimpleSplines.FactorizedMass(
             sparse(P); kernel = :project)
+        # the minor has an exact zero pivot, which stops the cyclic banded factorisation
+        @test_throws r"^ArgumentError: the matrix is singular beyond the constants" CyclicBandedMass(
+            sparse(P); kernel = :project)
 
-        # both say so, rather than reporting the kernel assertion they did accept
+        # each says so, rather than reporting the kernel assertion it did accept
         for e in (try
             CirculantMass(P, n; kernel = :project)
         catch e
@@ -468,15 +471,16 @@ Random.seed!(0x2f7a91c4)
         # concrete type -- a two-way Union here propagates into every consumer downstream.
         project(M, b) = mass_operator(M, b; kernel = :project)
         @test @inferred(project(Su, bu)) isa CirculantMass
-        @test @inferred(project(Sg, bg)) isa FactorizedMass
+        @test @inferred(project(Sg, bg)) isa CyclicBandedMass
 
-        # the circulant deflation is a stored zero factor, not a branch, so the solve
-        # allocates no more than the undeflated one does: nothing
-        op = project(Su, bu)
-        x = randn(n)
-        y = similar(x)
-        mass_solve!(y, op, x)
-        @test (@allocated mass_solve!(y, op, x)) == 0
+        # the circulant deflation is a stored zero factor, not a branch, and the cyclic banded
+        # one projects in place, so neither solve allocates
+        for op in (project(Su, bu), project(Sg, bg))
+            x = randn(n)
+            y = similar(x)
+            mass_solve!(y, op, x)
+            @test (@allocated mass_solve!(y, op, x)) == 0
+        end
     end
 
     @testset "$(rpad("in-place solve, aliasing, and no allocation",76))" begin
@@ -496,8 +500,7 @@ Random.seed!(0x2f7a91c4)
 
     @testset "$(rpad("the representation follows the basis, not the mesh",76))" begin
         # a bounded basis has no seam, so its mass matrix is banded outright; a periodic one
-        # on a non-uniform mesh wraps and is only banded modulo N, which is what keeps it on
-        # the sparse Cholesky
+        # on a non-uniform mesh wraps and is only banded modulo N
         u = UniformMesh(32, 0 .. 1)
         g = GradedMesh(32, 0 .. 1)
         @test mass_operator(SplineQuadrature(BSplineBasis(u, 3))) isa BandedMass
@@ -506,7 +509,8 @@ Random.seed!(0x2f7a91c4)
               BandedMass
         @test mass_operator(SplineQuadrature(BSplineBasis(g, 3, Neumann()))) isa BandedMass
         @test mass_operator(SplineQuadrature(PeriodicBSplineBasis(u, 3))) isa CirculantMass
-        @test mass_operator(SplineQuadrature(PeriodicBSplineBasis(g, 3))) isa FactorizedMass
+        @test mass_operator(SplineQuadrature(PeriodicBSplineBasis(g, 3))) isa
+              CyclicBandedMass
     end
 
     @testset "$(rpad("the banded solve matches the dense one and does not allocate",76))" begin
@@ -529,9 +533,90 @@ Random.seed!(0x2f7a91c4)
         end
     end
 
-    # Every operator kind -- banded, circulant, factorised and deflated -- with the dense solve
-    # that the next two testsets take as the baseline, not the contiguous path of the same
-    # operator.
+    @testset "$(rpad("the cyclic banded solve matches CHOLMOD and does not allocate",76))" begin
+        # The reference is the sparse Cholesky of `FactorizedMass`, the representation this one
+        # replaces, on the same matrix. Both are backward stable, so they agree to the
+        # condition number of the matrix times eps, which a mass matrix keeps small.
+        for T in (Float32, Float64), p in 1:5, n in (8, 40),
+            m in (GradedMesh(n, T(2π)), RandomMesh(n, T(2π)))
+            b = PeriodicBSplineBasis(m, p)
+            q = SplineQuadrature(b)
+            op = mass_operator(q)
+            @test op isa CyclicBandedMass{T}
+            M = mass_matrix(q)
+            κ = cond(Matrix(M), 1)
+            x = T.(randn(n))                # untyped draws, rounded on assignment
+            ref = FactorizedMass(M) \ x
+            @test isapprox(op \ x, ref; rtol = 8κ * eps(T))
+            y = similar(x)
+            mass_solve!(y, op, x)
+            @test (@allocated mass_solve!(y, op, x)) == 0
+            z = copy(x)
+            @test mass_solve!(z, op, z) == y         # y and x may alias
+
+            # the deflated solve, against the minor that `FactorizedMass` factorises
+            S = stiffness_matrix(q)
+            ops = mass_operator(S, b; kernel = :project)
+            @test ops isa CyclicBandedMass{T}
+            κs = cond(Matrix(S)[2:end, 2:end], 1)
+            @test isapprox(ops \ x, FactorizedMass(S; kernel = :project) \ x;
+                rtol = 8κs * eps(T))
+            mass_solve!(y, ops, x)
+            @test (@allocated mass_solve!(y, ops, x)) == 0
+        end
+    end
+
+    @testset "$(rpad("the cyclic banded solve stages a non-strided argument",76))" begin
+        # A view with a vector of indices is not strided, so the factor cannot solve in it;
+        # the operator's buffer holds the right-hand side instead, for both modes.
+        n = 24
+        b = PeriodicBSplineBasis(GradedMesh(n, 2π), 3)
+        q = SplineQuadrature(b)
+        S = stiffness_matrix(q)
+        for op in (mass_operator(q), mass_operator(S, b; kernel = :project))
+            x = randn(n)
+            idx = collect(n:-1:1)
+            y = view(zeros(n), idx)
+            @test !(y isa StridedVector)
+            @test mass_solve!(y, op, view(x[idx], idx)) ≈ op \ x rtol = 8 * eps()
+            mass_solve!(y, op, x)
+            @test (@allocated mass_solve!(y, op, x)) == 0
+            @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected" mass_solve!(
+                y, op, [1.0])
+            @test_throws r"^DimensionMismatch: mass_solve!: y has length 1, expected" mass_solve!(
+                view([0.0], [1]), op, x)
+        end
+    end
+
+    @testset "$(rpad("the cyclic banded representation refuses what CHOLMOD refuses",76))" begin
+        # not positive definite: a negative pivot, and an exact zero one, which stops the
+        # factorisation itself
+        M = mass_matrix(SplineQuadrature(PeriodicBSplineBasis(GradedMesh(16, 2π), 3)))
+        @test_throws r"^ArgumentError: the mass matrix is not positive definite" CyclicBandedMass(-M)
+        @test_throws r"^ArgumentError: the mass matrix is not positive definite" CyclicBandedMass(
+            sparse(Diagonal([1.0, 0.0, 1.0, 1.0])))
+        @test_throws r"^ArgumentError: kernel must be :reject or :project" CyclicBandedMass(
+            M; kernel = :ignore)
+        # the kernel assertion is checked, as for `FactorizedMass`
+        @test_throws r"^ArgumentError: kernel = :project deflates the constants" CyclicBandedMass(
+            M; kernel = :project)
+    end
+
+    @testset "$(rpad("a BigFloat periodic basis on a graded mesh is solved",76))" begin
+        # CHOLMOD takes only Float32 and Float64; the cyclic banded factor is generic
+        b = PeriodicBSplineBasis(GradedMesh(16, 2 * BigFloat(π)), 3)
+        q = SplineQuadrature(b)
+        op = mass_operator(q)
+        @test op isa CyclicBandedMass{BigFloat}
+        x = BigFloat.(randn(16))
+        M = mass_matrix(q)
+        @test norm(M * (op \ x) - x) ≤ 8 * cond(Matrix(M), 1) * eps(BigFloat) * norm(x)
+    end
+
+    # Every operator kind -- banded, circulant, cyclic banded, factorised and deflated -- with
+    # the dense solve that the next two testsets take as the baseline, not the contiguous path
+    # of the same operator. `mass_operator` builds no `FactorizedMass` for a 1D basis, so the
+    # factorised cases are built directly, on the matrices of the cyclic banded ones.
     cases = let n = 34, cases = Any[]
         for b in (BSplineBasis(UniformMesh(n, 0 .. 1), 3, Dirichlet()),
             BSplineBasis(GradedMesh(n, 0 .. 1), 2),
@@ -540,12 +625,17 @@ Random.seed!(0x2f7a91c4)
             M = mass_matrix(SplineQuadrature(b))
             push!(cases, (mass_operator(M, b), x -> Matrix(M) \ x))
         end
+        # a name of its own: an `M` here would be the one binding of every closure above
+        Mg = mass_matrix(SplineQuadrature(PeriodicBSplineBasis(GradedMesh(n, 2π), 3)))
+        push!(cases, (FactorizedMass(Mg), x -> Matrix(Mg) \ x))
         for meshtype in (UniformMesh, GradedMesh)
             b = PeriodicBSplineBasis(meshtype(n, 2π), 3)
             S = stiffness_matrix(SplineQuadrature(b))
             shifted = Matrix(S) .+ inv(n)
-            push!(cases, (mass_operator(S, b; kernel = :project),
-                x -> shifted \ (x .- sum(x) / n)))
+            meanfree(x) = shifted \ (x .- sum(x) / n)
+            push!(cases, (mass_operator(S, b; kernel = :project), meanfree))
+            meshtype === GradedMesh &&
+                push!(cases, (FactorizedMass(S; kernel = :project), meanfree))
         end
         cases
     end
@@ -579,8 +669,9 @@ Random.seed!(0x2f7a91c4)
             r = zeros(N)                             # a negative stride
             @test mass_solve!(view(r, N:-1:1), op, x) ≈ expected atol = 1e-10
 
-            # a complex strided result of a real banded operator, which LAPACK never sees
-            if op isa BandedMass
+            # a complex strided result of a real banded or cyclic banded operator, which LAPACK
+            # never sees
+            if op isa Union{BandedMass, CyclicBandedMass}
                 xc = randn(ComplexF64, N)
                 yc = view(fill(complex(sentinel), 2N), 1:2:(2N))
                 @test mass_solve!(yc, op, xc) ≈ solve(xc) atol = 1e-10
@@ -588,7 +679,8 @@ Random.seed!(0x2f7a91c4)
             end
 
             # the banded and circulant solves stage a strided argument through a buffer the
-            # operator owns, so they stay allocation-free on it
+            # operator owns, and the cyclic banded one solves in it, so they stay
+            # allocation-free on it
             if !(op isa FactorizedMass)
                 y = strided(zeros(N))
                 mass_solve!(y, op, x)
@@ -606,9 +698,10 @@ Random.seed!(0x2f7a91c4)
         # A contiguous argument of another element type is not one the FFT plans or LAPACK
         # take. The circulant solve converts it through the operator's buffer; the banded one
         # converts a right-hand side into the result and solves a result of another type by
-        # the generic triangular solve; the factorised one solves in a `Float64` array it
-        # allocates. That triangular solve rounds every step to `Float32`, so each result is
-        # the `Float64` solve to a few `Float32` rounding errors, not to one.
+        # the generic triangular solve; the cyclic banded one solves in the result, rounding
+        # every step to `Float32` as well; the factorised one solves in a `Float64` array it
+        # allocates. So each result is the `Float64` solve to a few `Float32` rounding errors,
+        # not to one.
         for (op, solve) in cases
             N = size(op, 1)
             x32 = Float32.(randn(N))

@@ -527,6 +527,6 @@ Base.IndexStyle(::Type{<:ShiftedVector}) = IndexLinear()
         @test mass_operator(SplineQuadrature(BSplineBasis(m, 3, Dirichlet()))) isa
               BandedMass
         @test mass_operator(SplineQuadrature(
-            BSplineBasis(GradedMesh(12, 0 .. 1), 3, Periodic()))) isa FactorizedMass
+            BSplineBasis(GradedMesh(12, 0 .. 1), 3, Periodic()))) isa CyclicBandedMass
     end
 end

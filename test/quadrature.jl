@@ -298,6 +298,9 @@ include("helpers/meshes.jl")
             fm = sin.(quadrature_nodes(qm))
             ûm = Vector{Float64}(undef, nbasis(basis(qm)))
             @test l2_projection!(ûm, qm, fm) ≈ l2_projection(qm, fm)
+            # the cyclic banded solve of a non-uniform mesh allocates nothing either
+            l2_projection!(ûm, qm, fm)
+            @test (@allocated l2_projection!(ûm, qm, fm)) == 0
         end
 
         # A sample wider than the quadrature's element type gets its own f ⊙ w product
