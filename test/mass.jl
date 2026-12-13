@@ -636,6 +636,44 @@ Random.seed!(0x2f7a91c4)
             complex(-M))
     end
 
+    @testset "$(rpad("an integer or a complex matrix is deflated, in either representation",76))" begin
+        # The kernel check computes in `float(eltype(M))` as the factorisations do, with the
+        # epsilon of its real part; so does `FactorizedMass`, whose `\` of an `Int` right-hand
+        # side therefore allocates a `Float64` result. The reference is the dense solve of the
+        # matrix shifted by the projector onto the constants, on the mean-free right-hand side.
+        b = PeriodicBSplineBasis(GradedMesh(16, 2π), 3)
+        S = complex(stiffness_matrix(SplineQuadrature(b)))
+        P = sparse([2 -1 0 -1; -1 2 -1 0; 0 -1 2 -1; -1 0 -1 2])   # kernel 𝟙, cyclic banded
+        @test mass_operator(S, b; kernel = :project) isa CyclicBandedMass{ComplexF64}
+        for (A, x) in ((S, complex.(randn(16), randn(16))), (P, [3, -1, 4, 1]))
+            n = size(A, 1)
+            shifted = Matrix(A) .+ inv(n)
+            expected = shifted \ (x .- sum(x) / n)
+            for op in (CyclicBandedMass(A; kernel = :project),
+                FactorizedMass(A; kernel = :project))
+                @test eltype(op) === float(eltype(A))
+                @test op \ x ≈ expected rtol = 8 * cond(shifted, 1) * eps()
+            end
+        end
+
+        # an integer positive-definite matrix and an integer right-hand side
+        A = sparse([4 1 0 1; 1 4 1 0; 0 1 4 1; 1 0 1 4])
+        @test FactorizedMass(A) isa FactorizedMass{Float64}
+        @test FactorizedMass(A) \ [1, 2, 3, 4] ≈ Matrix(A) \ [1, 2, 3, 4] rtol = 8 * eps()
+
+        # a complex positive-definite matrix, which CHOLMOD factorises as Hermitian from its
+        # upper triangle; a symmetric imaginary part is not real there and would be solved as a
+        # different matrix, so it is rejected in either mode. `D` keeps 𝟙 in the kernel of `P`.
+        y = [1, 2, 3, 4]
+        @test FactorizedMass(complex(A)) isa FactorizedMass{ComplexF64}
+        @test FactorizedMass(complex(A)) \ complex(y) ≈ Matrix(A) \ y rtol = 8 * eps()
+        D = sparse([1 -1 0 0; -1 1 0 0; 0 0 0 0; 0 0 0 0])
+        @test_throws r"^ArgumentError: the upper triangle of a complex mass matrix must be real" FactorizedMass(
+            A + im * D)
+        @test_throws r"^ArgumentError: the upper triangle of a complex mass matrix must be real" FactorizedMass(
+            P + im * D; kernel = :project)
+    end
+
     @testset "$(rpad("a BigFloat periodic basis on a graded mesh is solved",76))" begin
         # CHOLMOD takes only Float32 and Float64; the cyclic banded factor is generic
         b = PeriodicBSplineBasis(GradedMesh(16, 2 * BigFloat(π)), 3)
