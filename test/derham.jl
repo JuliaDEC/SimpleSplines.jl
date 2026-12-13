@@ -251,7 +251,7 @@ end
                     if bc isa Periodic && mkind === :uniform
                         @test op isa CirculantMass{T}
                     elseif bc isa Periodic
-                        @test op isa FactorizedMass{T}
+                        @test op isa CyclicBandedMass{T}
                     else
                         @test op isa BandedMass{T}
                     end
@@ -441,7 +441,7 @@ end
         q_112 = SplineQuadrature(ms_112)
         S_112 = stiffness_matrix(q_112)
         op_112 = @inferred _project_ms(S_112, ms_112)
-        @test op_112 isa FactorizedMass{T}
+        @test op_112 isa CyclicBandedMass{T}
         k_112 = inv.(ms_112.weights) ./ norm(inv.(ms_112.weights))
         rhs_112 = randn(rng_m, T, 3)
         rhs_112_proj = rhs_112 .- dot(k_112, rhs_112) .* k_112
@@ -525,7 +525,7 @@ end
             q_gr = SplineQuadrature(ms_gr)
             S_gr = stiffness_matrix(q_gr)
             op_gr = @inferred _project_ms(S_gr, ms_gr)
-            @test op_gr isa FactorizedMass{T}
+            @test op_gr isa CyclicBandedMass{T}
             k_gr = inv.(ms_gr.weights) ./ norm(inv.(ms_gr.weights))
             rhs_gr = randn(rng_m, T, nbasis(ms_gr))
             rhs_gr_proj = rhs_gr .- dot(k_gr, rhs_gr) .* k_gr
@@ -565,7 +565,7 @@ end
                     S_all = stiffness_matrix(SplineQuadrature(b_all))
                     op_all = mass_operator(S_all, b_all; kernel = :project)
                     @test op_all isa
-                          (m_all isa UniformMesh ? CirculantMass{T} : FactorizedMass{T})
+                          (m_all isa UniformMesh ? CirculantMass{T} : CyclicBandedMass{T})
                 end
             end
         end

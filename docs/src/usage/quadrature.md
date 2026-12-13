@@ -210,11 +210,10 @@ l2_projection!(v̂, q, sin)
 v̂ == û
 ```
 
-The in-place form allocates nothing on every representation but one: the ``f \odot w`` product
-goes into a buffer the quadrature holds, the load vector is formed with `mul!` straight into
-`û`, and both the [`CirculantMass`](@ref) and the [`BandedMass`](@ref) solve are themselves
-allocation-free. The exception is a periodic basis on a non-uniform mesh — the
-[`FactorizedMass`](@ref) case — where CHOLMOD has no in-place solve.
+The in-place form allocates nothing: the ``f \odot w`` product goes into a buffer the
+quadrature holds, the load vector is formed with `mul!` straight into `û`, and the
+[`CirculantMass`](@ref), the [`CyclicBandedMass`](@ref) and the [`BandedMass`](@ref) solve
+are themselves allocation-free.
 
 ```@example asm
 fq = sin.(quadrature_nodes(q))
@@ -236,7 +235,7 @@ that are not translates of anything.
 | basis | mesh | representation | a solve is |
 |:--|:--|:--|:--|
 | [`PeriodicBSplineBasis`](@ref) | [`UniformMesh`](@ref) | [`CirculantMass`](@ref) | two planned transforms and a pointwise multiplication, ``O(N\log N)``, no allocation |
-| [`PeriodicBSplineBasis`](@ref) | any other | [`FactorizedMass`](@ref) | a sparse Cholesky; the only representation whose solve allocates |
+| [`PeriodicBSplineBasis`](@ref) | any other | [`CyclicBandedMass`](@ref) | a [`CyclicBandedLU`](@ref), ``O(Np)``, no allocation |
 | bounded — clamped or recombined | any | [`BandedMass`](@ref) | a banded Cholesky, ``O(Np)``, no allocation |
 
 A matrix with the periodic pattern that is not symmetric positive definite, such as the
@@ -298,8 +297,8 @@ end
 `kernel = :project` asserts that the kernel is the constants, and asks for the solution that
 has no constant component. Each representation deflates that subspace in the way its own
 structure allows — [`CirculantMass`](@ref) gives the constant mode a zero factor, which is the
-Moore–Penrose pseudoinverse, and [`FactorizedMass`](@ref) factorises the minor that drops the
-first degree of freedom and takes the mean out afterwards. Both verify the assertion, and
+Moore–Penrose pseudoinverse, and [`CyclicBandedMass`](@ref) factorises the minor that drops
+the first degree of freedom and takes the mean out afterwards. Both verify the assertion, and
 neither changes the matrix:
 
 ```@example asm

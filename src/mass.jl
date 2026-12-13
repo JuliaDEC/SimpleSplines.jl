@@ -5,7 +5,8 @@
 The mass matrix in the form the solves actually want: something that can be applied and,
 above all, inverted, without forming ``\mathbb{M}^{-1}``.
 
-Three representations are provided, and which one is built is decided by the basis:
+Four representations are provided, and for a one-dimensional basis the basis decides which
+of the first three is built:
 
   - [`CirculantMass`](@ref) for a periodic basis on a [`UniformMesh`](@ref), where the basis
     functions are translates of a single cardinal spline and ``\mathbb{M}`` is *circulant*,
@@ -14,27 +15,29 @@ Three representations are provided, and which one is built is decided by the bas
   - [`BandedMass`](@ref) for a bounded basis. The overlaps are contiguous — there is no seam —
     so the matrix is banded outright and a banded Cholesky solves it in ``O(Np)`` with no
     allocation at all.
-  - [`FactorizedMass`](@ref) for a periodic basis on a [`GradedMesh`](@ref) or a
-    [`RandomMesh`](@ref), where the matrix is banded modulo ``N`` but *not* circulant — the
-    basis functions are no longer translates of one another — so there is nothing for a
-    Fourier transform to diagonalise, and the wrap-around entries put it outside the banded
-    representation too. A sparse Cholesky factorisation is what is left.
+  - [`CyclicBandedMass`](@ref) for a periodic basis on any other mesh, where the matrix is
+    banded modulo ``N`` but *not* circulant — the basis functions are no longer translates of
+    one another — so there is nothing for a Fourier transform to diagonalise, and the
+    wrap-around entries put it outside the banded representation. A [`CyclicBandedLU`](@ref)
+    solves it in ``O(Np)``, again with no allocation.
+  - [`FactorizedMass`](@ref), a sparse Cholesky factorisation, for a matrix with neither
+    structure: the mass matrix of a [`PolarSplineQuadrature`](@ref).
 
-All three answer `\`, `ldiv!` and `Matrix`.
+All four answer `\`, `ldiv!` and `Matrix`.
 
-A mass matrix is positive definite, but the same three representations carry the other
-assemblies of a [`SplineQuadrature`](@ref), and a stiffness matrix on a periodic basis is
-*singular*: the constants the basis represents lie in its kernel. The `kernel` keyword says
-what to do about that. `:reject` is the default and throws, since a singular assembly is
-usually too coarse a quadrature rather than an intended one. `:project` states that the
+A mass matrix is positive definite, but the representations of a one-dimensional basis carry
+the other assemblies of a [`SplineQuadrature`](@ref), and a stiffness matrix on a periodic
+basis is *singular*: the constants the basis represents lie in its kernel. The `kernel`
+keyword says what to do about that. `:reject` is the default and throws, since a singular
+assembly is usually too coarse a quadrature rather than an intended one. `:project` states that the
 kernel is the constant function (represented by ``\mathbb{1}`` for a partition-of-unity
 basis, or by `1 ./ b.weights` when built via [`mass_operator`](@ref) for a non-uniform
 periodic [`MSplineBasis`](@ref)) and asks for the solution orthogonal to that kernel vector
 — the mean-free solution for a partition-of-unity basis — which is what ``-\phi'' = \rho`` on
-a periodic domain asks for. Both periodic representations implement it, each in the way its
-own structure allows, and both verify the assertion rather than trusting it. Neither forms
-the rank-one shift ``\mathbb{M} + k k^T`` that would remove the singularity by filling the
-matrix in completely.
+a periodic domain asks for. The three representations of a periodic matrix implement it, each
+in the way its own structure allows, and each verifies the assertion rather than trusting it.
+None forms the rank-one shift ``\mathbb{M} + k k^T`` that would remove the singularity by
+filling the matrix in completely.
 
 !!! note "Where this does and does not matter"
     A mass solve is a small part of the cost of these discretisations — at ``N = 384`` it is
@@ -47,23 +50,23 @@ abstract type MassOperator{T} end
 
 Base.eltype(::MassOperator{T}) where {T} = T
 
-# Internal dispatch tag for `FactorizedMass` construction with an explicit kernel vector.
+# Internal dispatch tag for the construction of a `FactorizedMass` or a `CyclicBandedMass` with
+# an explicit kernel vector.
 struct _ProjectKernel end
 
 @doc raw"""
     FactorizedMass(M; kernel = :reject)
 
-The sparse Cholesky factorisation of the mass matrix, for meshes on which it is not
-circulant.
+The sparse Cholesky factorisation of the mass matrix, for a matrix that is neither circulant
+nor banded modulo ``N``, such as the mass matrix of a [`PolarSplineQuadrature`](@ref). A
+periodic 1D basis takes [`CyclicBandedMass`](@ref) instead, whose solve allocates nothing.
 
-``\mathbb{M}`` is symmetric positive definite and banded modulo ``N`` — a basis function
-overlaps only the ``2p+1`` others whose supports meet its own — so the factorisation is
-cheap and the solve is ``O(Np)``.
+``\mathbb{M}`` is symmetric positive definite and sparse, and the fill-reducing ordering of
+CHOLMOD keeps the factor sparse too. A solve allocates a temporary.
 
 With `kernel = :project` the matrix may be singular instead, with the constant function in
-its kernel (represented by ``\mathbb{1}`` for a partition-of-unity basis, or by
-`1 ./ b.weights` when built via [`mass_operator`](@ref) for a non-uniform periodic
-[`MSplineBasis`](@ref)). What is factorised is then the minor that drops the first degree of
+its kernel, represented by ``\mathbb{1}`` for a partition-of-unity basis. What is factorised
+is then the minor that drops the first degree of
 freedom, which is positive definite exactly when the kernel is that one-dimensional subspace
 and its first component is nonzero: a vector supported away from the first index lies in the
 span of the kernel vector only if it is zero. The dropped degree of freedom is the gauge,
@@ -168,7 +171,7 @@ end
 # Normalising `v` to unit 2-norm `k` first avoids intermediate overflow when `v` has extreme
 # scale, and the global gate `(10 * n * eps(T)) * ‖M‖∞ * ‖k‖∞` is scale-invariant in both
 # `M` and `v` (reducing identically to `10 * n * eps(T) * ‖M‖∞` for `v = 𝟙`). Because
-# `FactorizedMass` drops equation 1 as the gauge, row 1 is also checked against the scale
+# the factorisation drops equation 1 as the gauge, row 1 is also checked against the scale
 # `∑_j |M[1, j]| |k[j]|` of its own contributions: an asymmetric kernel vector with tiny
 # `|k[1]|` can otherwise hide an `O(1)` relative error in `(M * k)[1]` below the global
 # bound. Both gates are *relative* with no floor: a bound that cannot fall below one is
@@ -228,7 +231,8 @@ the uniform periodic one.
 A non-contiguous argument, which LAPACK cannot address, is staged through a buffer the
 operator owns, so one operator is not to be shared between threads.
 
-[`FactorizedMass`](@ref) remains for the periodic non-uniform case, where the matrix wraps.
+[`CyclicBandedMass`](@ref) is the counterpart for the periodic non-uniform case, where the
+matrix wraps.
 """
 struct BandedMass{T, MT, FT} <: MassOperator{T}
     M::MT
@@ -266,6 +270,82 @@ function _bandwidth(M::AbstractMatrix)
     end
     return kd
 end
+
+@doc raw"""
+    CyclicBandedMass(M; kernel = :reject)
+
+The [`CyclicBandedLU`](@ref) factorisation of the mass matrix of a periodic basis on a mesh on
+which it is not circulant: a [`GradedMesh`](@ref), a [`RandomMesh`](@ref) or a
+[`GeneralMesh`](@ref).
+
+A basis function overlaps only the ``2p+1`` others whose supports meet its own, so
+``\mathbb{M}`` is banded modulo ``N``. The factorisation is ``O(Np^2)`` and a solve ``O(Np)``,
+and, as for [`BandedMass`](@ref), a solve allocates nothing. An LU without pivoting is stable
+here because ``\mathbb{M}`` is symmetric positive definite; the construction checks that every
+pivot is positive. The operator computes in the element type of the factorisation,
+`float(eltype(M))`.
+
+With `kernel = :project` the matrix may be singular, with the constant function in its kernel
+(represented by ``\mathbb{1}`` for a partition-of-unity basis, or by `1 ./ b.weights` when
+built via [`mass_operator`](@ref) for a non-uniform periodic [`MSplineBasis`](@ref)). The check
+that this vector spans the kernel, the minor that drops the first degree of freedom and the
+projections of the solve are those of [`FactorizedMass`](@ref). Dropping the first row and
+column keeps the matrix banded modulo ``N - 1``, with the same bandwidth.
+
+An argument that is not strided goes through a buffer the operator owns, so one operator is
+not to be shared between threads.
+"""
+struct CyclicBandedMass{T, MT, K} <: MassOperator{T}
+    M::MT
+    fact::CyclicBandedLU{T}
+    k::Vector{T}
+    buf::Vector{T}
+
+    Base.@constprop :aggressive function CyclicBandedMass(M::MT;
+            kernel = :reject) where {T, MT <: AbstractMatrix{T}}
+        if kernel === :reject
+            err = ArgumentError(
+                "the mass matrix is not positive definite; the quadrature is too coarse to " *
+                "resolve the basis")
+            F = _cyclic_banded_lu(M, err)
+            all(p -> real(p) > 0, _pivots(F)) || throw(err)
+            R = eltype(F)
+            return new{R, MT, :reject}(M, F, R[], Vector{R}(undef, size(M, 1)))
+        elseif kernel === :project
+            return CyclicBandedMass(_ProjectKernel(), M, ones(T, size(M, 2)))
+        end
+        throw(_not_a_kernel_mode(kernel))
+    end
+
+    function CyclicBandedMass(::_ProjectKernel, M::MT,
+            v::AbstractVector) where {T, MT <: AbstractMatrix{T}}
+        k = _check_constant_kernel(M, v)
+        F = _cyclic_banded_lu(M[2:end, 2:end], _singular_beyond_the_constants())
+        # The rule of `_check_definite_minor`, on the pivots rather than on the diagonal of a
+        # Cholesky factor, which holds their square roots.
+        d = _pivots(F)
+        R = eltype(F)
+        lo, hi = extrema(real, d)
+        lo > length(d) * eps(real(R)) * hi || throw(_singular_beyond_the_constants())
+        return new{R, MT, :project}(M, F, k, Vector{R}(undef, size(M, 1)))
+    end
+end
+
+# A zero pivot stops the factorisation. For these matrices it is the verdict of a pivot that
+# is not positive, so it raises the same error.
+function _cyclic_banded_lu(A, err)
+    try
+        return CyclicBandedLU(A)
+    catch e
+        e isa ZeroPivotException || rethrow()
+        throw(err)
+    end
+end
+
+# The pivots of an LU without pivoting: the diagonal of U₁₁, then that of the LU of the Schur
+# complement. For a symmetric matrix they are all positive exactly when it is positive definite.
+# Those of a Hermitian matrix are real but for rounding, so the checks read their real parts.
+_pivots(F::CyclicBandedLU) = [F.band[F.k + 1, :]; diag(F.S)]
 
 @doc raw"""
     Circulant(c)
@@ -363,8 +443,8 @@ factor to zero rather than dividing by it.
 
 The deflation lives entirely in the stored reciprocal eigenvalues, so the type carries no
 kernel-mode parameter and there is one [`mass_solve!`](@ref) for both modes.
-[`FactorizedMass`](@ref) carries such a parameter because there the two modes are two
-different solves, and the parameter is what selects between them.
+[`FactorizedMass`](@ref) and [`CyclicBandedMass`](@ref) carry such a parameter because there
+the two modes are two different solves, and the parameter is what selects between them.
 """
 struct CirculantMass{T, MT, PT, IT} <: MassOperator{T}
     M::MT
@@ -573,9 +653,9 @@ resolves.
 function mass_solve! end
 
 # CHOLMOD factors do not implement an in-place `ldiv!`, so this one allocates a temporary. It
-# is the only representation here that does, and it is reached only by a periodic basis on a
-# non-uniform mesh -- the one case that is neither circulant nor banded. A bounded basis on
-# the same mesh goes through `BandedMass`, which allocates nothing.
+# is the only representation here that does. `mass_operator` builds it for a
+# `PolarSplineQuadrature`, whose matrix is neither circulant nor banded modulo N; every 1D basis
+# takes one of the other three.
 function mass_solve!(y::AbstractVector, op::FactorizedMass{T, MT, FT, :reject},
         x::AbstractVector) where {T, MT, FT}
     copyto!(y, op.fact \ x)
@@ -628,6 +708,46 @@ function mass_solve!(y::AbstractVector, op::BandedMass{T}, x::AbstractVector) wh
     return y
 end
 
+# The factor's `ldiv!` is a loop over indices, so it solves in place in any strided vector,
+# of any stride and any element type, a complex one included. Another vector goes through the
+# buffer of element type `T`, and through a vector allocated for the call where the element
+# type of the right-hand side is wider than `T`, such as a complex one.
+function mass_solve!(y::AbstractVector, op::CyclicBandedMass{T},
+        x::AbstractVector) where {T}
+    Base.require_one_based_indexing(x, y)
+    n = length(op.buf)
+    length(x) == n || throw(DimensionMismatch(
+        "mass_solve!: x has length $(length(x)), expected $(n)"))
+    length(y) == n || throw(DimensionMismatch(
+        "mass_solve!: y has length $(length(y)), expected $(n)"))
+    if y isa StridedVector
+        y === x || copyto!(y, x)
+        _solve!(op, y)
+    elseif promote_type(T, eltype(x)) === T
+        op.buf .= x
+        y .= _solve!(op, op.buf)
+    else
+        y .= _solve!(op, collect(promote_type(T, eltype(x)), x))
+    end
+    return y
+end
+
+_solve!(op::CyclicBandedMass{T, MT, :reject}, y) where {T, MT} = ldiv!(op.fact, y)
+
+# The solve of `FactorizedMass{…, :project}`, in place: `y` holds the right-hand side `x` on
+# entry, `y[2:n]` becomes the minor's right-hand side of `x - (k⋅x) k`, and the solution is
+# projected onto the complement of `k` at the end.
+function _solve!(op::CyclicBandedMass{T, MT, :project}, y) where {T, MT}
+    k = op.k
+    α = dot(k, y)
+    y[1] = zero(eltype(y))
+    @views y[2:end] .-= α .* k[2:end]
+    ldiv!(op.fact, view(y, 2:length(y)))
+    β = dot(k, y)
+    y .-= β .* k
+    return y
+end
+
 # The plans take only arrays of the operator's own element type, so an argument of another
 # one goes through `rbuf` as a strided one does. The broadcast into or out of `rbuf` would
 # expand a one-entry argument to length `n`, so both lengths are checked first.
@@ -672,15 +792,15 @@ end
     mass_operator(M, basis; kernel = :reject)
 
 Build the [`MassOperator`](@ref) appropriate to `basis`: a [`CirculantMass`](@ref) for a
-periodic basis on a [`UniformMesh`](@ref), a [`FactorizedMass`](@ref) for a periodic basis on
-any other mesh, and a [`BandedMass`](@ref) for a bounded basis — clamped or recombined —
+periodic basis on a [`UniformMesh`](@ref), a [`CyclicBandedMass`](@ref) for a periodic basis
+on any other mesh, and a [`BandedMass`](@ref) for a bounded basis — clamped or recombined —
 whose mass matrix has no seam to wrap across.
 
 `kernel = :project` passes the deflation on to whichever of the two periodic representations
 is chosen, so that a caller with a singular assembly says what it wants rather than which
 representation implements it. For a non-uniform periodic [`MSplineBasis`](@ref), the
 constant function has coefficient vector `1 ./ b.weights`, which is passed to
-[`FactorizedMass`](@ref) as the kernel vector. See [`MassOperator`](@ref) for what the
+[`CyclicBandedMass`](@ref) as the kernel vector. See [`MassOperator`](@ref) for what the
 deflation means and each representation for how it is done.
 
 !!! note "Circulance is a property of the basis, not of the mesh"
@@ -704,7 +824,7 @@ end
 
 function mass_operator(M::AbstractMatrix, b::PeriodicBSplineBasis; kernel = :reject)
     mesh(b) isa UniformMesh ? CirculantMass(M, nbasis(b); kernel) :
-    FactorizedMass(M; kernel)
+    CyclicBandedMass(M; kernel)
 end
 
 Base.@constprop :aggressive function mass_operator(M::AbstractMatrix, b::MSplineBasis;
@@ -712,9 +832,9 @@ Base.@constprop :aggressive function mass_operator(M::AbstractMatrix, b::MSpline
     p = parent(b)
     if p isa PeriodicBSplineBasis && !(mesh(p) isa UniformMesh)
         if kernel === :reject
-            return FactorizedMass(M; kernel = :reject)
+            return CyclicBandedMass(M; kernel = :reject)
         elseif kernel === :project
-            return FactorizedMass(_ProjectKernel(), M, inv.(b.weights))
+            return CyclicBandedMass(_ProjectKernel(), M, inv.(b.weights))
         end
         throw(_not_a_kernel_mode(kernel))
     end
@@ -739,13 +859,13 @@ mass_operator(S[:, 1] .+ inv(size(S, 1)), b)      # O(n); the matrix form is O(n
 
 Only a [`UniformMesh`](@ref) is accepted. A first column describes the whole matrix only when
 the matrix is circulant, and on any other mesh it is not — so this raises rather than falling
-through to [`FactorizedMass`](@ref), which would read the vector as something it is not.
+through to [`CyclicBandedMass`](@ref), which would read the vector as something it is not.
 """
 function mass_operator(c::AbstractVector, b::PeriodicBSplineBasis; kernel = :reject)
     mesh(b) isa UniformMesh || throw(ArgumentError(
         "a first column describes a mass matrix only when the matrix is circulant, which " *
         "needs a uniform mesh; this basis is on a $(nameof(typeof(mesh(b)))), where the " *
         "assembly is banded modulo N but not circulant. Pass the assembled matrix instead, " *
-        "which takes the factorised representation"))
+        "which takes the cyclic banded representation"))
     CirculantMass(c, nbasis(b); kernel)
 end

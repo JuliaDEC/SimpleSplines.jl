@@ -54,13 +54,14 @@ export boundary, basis_index, findcell, local_width, polynomial_reproduction
 
 include("bspline.jl")
 
-export MassOperator, CirculantMass, FactorizedMass, BandedMass, mass_operator, mass_solve!
-
-include("mass.jl")
-
 export CyclicBandedLU
 
 include("cyclic_banded_lu.jl")
+
+export MassOperator, CirculantMass, FactorizedMass, BandedMass, CyclicBandedMass
+export mass_operator, mass_solve!
+
+include("mass.jl")
 
 export RecombinedBSplineBasis, recombination_matrix
 

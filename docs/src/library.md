@@ -122,6 +122,7 @@ MassOperator
 CirculantMass
 Circulant
 BandedMass
+CyclicBandedMass
 FactorizedMass
 CyclicBandedLU
 LinearAlgebra.lu!(::CyclicBandedLU, ::AbstractMatrix)

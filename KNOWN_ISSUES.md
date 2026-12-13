@@ -120,3 +120,22 @@
   length 8. The `CirculantMass` and `FactorizedMass` solves raise a `DimensionMismatch`.
 - **kind:** defect
 - **found:** #51
+
+### K17 · `kernel = :reject` accepts a singular periodic stiffness matrix on a non-uniform mesh
+
+- **location:** `src/mass.jl` `struct CyclicBandedMass`
+- **evidence:** the check is that every pivot is positive, as CHOLMOD's `issuccess` is for
+  `FactorizedMass`; the pivot of the constant mode comes out as a small positive rounding error.
+  With `b = PeriodicBSplineBasis(GradedMesh(16, 2π), 3)` and
+  `S = stiffness_matrix(SplineQuadrature(b))`, `mass_operator(S, b)` returns a
+  `CyclicBandedMass` whose smallest pivot is `1.1e-15` against a largest of `1.57`, and
+  `norm(mass_operator(S, b) \ randn(16))` is about `1.8e16`; `FactorizedMass(S)` accepts the
+  matrix as well (`7.1e15`). On a `UniformMesh` the same call raises "the circulant mass matrix
+  has a zero eigenvalue". A relative pivot bound like that of `kernel = :project`
+  (`n * eps(T)` of the largest pivot) separates these matrices from the mass matrices of
+  `GradedMesh` and `RandomMesh` by a factor of about 300 (degree 5) to 1500 (degree 1) in
+  `Float32` at `n = 4096`, but that margin falls like `1/n`, and a strongly graded mesh lowers
+  the smallest pivot of a valid mass matrix.
+- **kind:** defect
+- **found:** 2026-12-13, on the branch that adds `CyclicBandedMass`; `FactorizedMass` behaves the
+  same way on `main`

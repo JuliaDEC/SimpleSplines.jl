@@ -74,8 +74,7 @@ end
 
             q = SplineQuadrature(PeriodicBSplineBasis(GradedMesh(n, 2π), p))
             M = mass_matrix(q)
-            op = mass_operator(q)
-            @test op isa FactorizedMass
+            op = FactorizedMass(M)
             F = CyclicBandedLU(M)
             @test F isa CyclicBandedLU{Float64}
             x = randn(n)

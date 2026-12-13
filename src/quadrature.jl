@@ -247,8 +247,9 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
 
         # The representation of the mass matrix is chosen by the basis: circulant, hence
         # diagonalised by the Fourier transform, for a periodic basis on a uniform mesh; a
-        # sparse Cholesky factorisation otherwise. Too coarse a quadrature makes M singular
-        # rather than merely inexact, and `mass_operator` says so by name.
+        # cyclic banded LU for a periodic basis on any other mesh; a banded Cholesky for a
+        # bounded basis. Too coarse a quadrature makes M singular rather than merely
+        # inexact, and `mass_operator` says so by name.
         mass = try
             mass_operator(M, basis)
         catch err
@@ -303,7 +304,7 @@ end
 
 The [`MassOperator`](@ref) of the quadrature, chosen by the basis rather than by the mesh: a
 [`CirculantMass`](@ref) for a periodic basis on a [`UniformMesh`](@ref), a
-[`FactorizedMass`](@ref) for a periodic basis on any other mesh, and a [`BandedMass`](@ref)
+[`CyclicBandedMass`](@ref) for a periodic basis on any other mesh, and a [`BandedMass`](@ref)
 for a bounded basis — clamped or recombined — whose mass matrix has no seam to wrap across.
 """
 mass_operator(q::SplineQuadrature) = q.mass
@@ -540,11 +541,9 @@ end
 
 In-place [`l2_projection`](@ref), writing the coefficients into `û`.
 
-This allocates nothing on every basis but one: the ``f \odot w`` product goes into a buffer
-held by the quadrature, the load vector is formed with `mul!` straight into `û`, and both the
-[`CirculantMass`](@ref) and the [`BandedMass`](@ref) solve are themselves allocation-free.
-The exception is a periodic basis on a non-uniform mesh, where the [`FactorizedMass`](@ref)
-solve still allocates a CHOLMOD temporary, as [`mass_solve!`](@ref) notes.
+This allocates nothing: the ``f \odot w`` product goes into a buffer held by the quadrature,
+the load vector is formed with `mul!` straight into `û`, and the [`CirculantMass`](@ref), the
+[`CyclicBandedMass`](@ref) and the [`BandedMass`](@ref) solve are themselves allocation-free.
 
 A sample whose element type is wider than the quadrature's — a complex `f` — gets its own
 product instead of being narrowed into that buffer, so this method accepts exactly what

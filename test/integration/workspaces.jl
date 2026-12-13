@@ -574,6 +574,31 @@ end
     end
 end
 
+@testset "$(rpad("a periodic axis on a graded mesh solves without allocation",76))" begin
+    # The factor of that axis is a `CyclicBandedMass`, which solves in place along the strided
+    # lines of the array, so the workspace forms allocate nothing on it either.
+    for T in (Float32, Float64)
+        B = BSplineBasis(GradedMesh(8, T(0) .. T(1)), 3, Periodic()) ⊗
+            BSplineBasis(UniformMesh(8, T(-1) .. T(2)), 3)
+        q = TensorProductQuadrature(B)
+        op = mass_operator(q)
+        @test first(mass_factors(op)) isa CyclicBandedMass{T}
+        x = T.(randn(size(B)...))
+        work = mass_workspace(op, T)
+        y = similar(x)
+        mass_solve!(y, op, x, work)
+        @test vec(y) ≈ Matrix(op) \ vec(x) rtol = 100 * eps(T) * cond(Matrix(op))
+        F = T.(randn(quadrature_grid_size(q)...))
+        cwork = contract_workspace(q, T)
+        û = zeros(T, size(B)...)
+        @test l2_projection!(û, q, F, cwork) == l2_projection(q, F)
+        if MEASURE
+            @test allocs(mass_solve!, y, op, x, work) == 0
+            @test allocs(l2_projection!, û, q, F, cwork) == 0
+        end
+    end
+end
+
 # The load array by its definition, from the dense per-axis tables.
 function reference_contract(q, F, d)
     A = [Matrix(basis_values(quadratures(q)[k], d[k])) *

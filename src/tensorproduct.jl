@@ -350,7 +350,8 @@ A solve applies each factor's inverse along its own axis:
 
 which is exact — this is an identity, not an approximate splitting — and costs
 ``\sum_d (N/N_d)`` one-dimensional solves. Each factor keeps whatever representation it had:
-a [`CirculantMass`](@ref) on a periodic uniform axis, a [`FactorizedMass`](@ref) otherwise.
+a [`CirculantMass`](@ref) on a periodic uniform axis, a [`CyclicBandedMass`](@ref) on any
+other periodic axis, and a [`BandedMass`](@ref) on a bounded axis.
 
 `\` and `ldiv!` take and return arrays of size `size(B)`. A vector of length `length(B)` is
 also accepted and is reshaped, on the convention that the first axis varies fastest — the
@@ -500,8 +501,8 @@ Base.eltype(::KroneckerMassWorkspace{T}) where {T} = T
     mass_solve!(y, op::KroneckerMass, x, work)
 
 A workspace of element type `T` for [`mass_solve!`](@ref) on `op`, and the solve that uses it,
-which allocates nothing unless an axis of `op` is a [`FactorizedMass`](@ref). The solve of that
-axis, a periodic basis on a non-uniform mesh, allocates a CHOLMOD temporary.
+which allocates nothing unless an axis of `op` is a [`FactorizedMass`](@ref), whose solve
+allocates a CHOLMOD temporary.
 
 The workspace holds two buffers of `size(mass_factors(op)[k], 1)` entries for each axis `k`.
 The solve takes `y` and `x` as arrays of the size of the tensor-product basis, or as vectors of
@@ -806,8 +807,7 @@ end
     l2_projection!(û, q::TensorProductQuadrature, F::AbstractArray, work)
 
 The forms of [`contract`](@ref) and [`l2_projection!`](@ref) that take a workspace from
-[`contract_workspace`](@ref), and allocate nothing. The exception is a periodic axis on a
-non-uniform mesh: the solve of its [`FactorizedMass`](@ref) allocates a CHOLMOD temporary.
+[`contract_workspace`](@ref), and allocate nothing.
 
 `contract!` writes [`contract`](@ref)`(q, F, d)` into `L`, of size `size(basis(q))`;
 `l2_projection!` writes `l2_projection(q, F)` into `û`. `F` is the sample on the quadrature
@@ -925,8 +925,7 @@ The coefficient array of the ``L^2`` projection of `f` onto the tensor-product s
 `f` may be a function of a `D`-tuple of coordinates, or an array already sampled on the
 quadrature grid — see [`quadrature_sample`](@ref). The result has size `size(basis(q))`. The
 form with a workspace from [`contract_workspace`](@ref) takes the sample and allocates
-nothing, except on a periodic axis with a non-uniform mesh, where the solve of its
-[`FactorizedMass`](@ref) allocates a CHOLMOD temporary.
+nothing.
 
 ```jldoctest
 julia> B = BSplineBasis(UniformMesh(16, 0 .. 1), 3) ⊗ BSplineBasis(UniformMesh(16, 0 .. 1), 3);
