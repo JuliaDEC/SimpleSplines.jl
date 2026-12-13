@@ -171,14 +171,14 @@ end
 # asked.
 #
 # Normalising `v` to unit 2-norm `k` first avoids intermediate overflow when `v` has extreme
-# scale, and the global gate `(10 * n * eps(T)) * ‖M‖∞ * ‖k‖∞` is scale-invariant in both
-# `M` and `v` (reducing identically to `10 * n * eps(T) * ‖M‖∞` for `v = 𝟙`). Because
+# scale, and the global gate `(10 * n * ε) * ‖M‖∞ * ‖k‖∞` is scale-invariant in both
+# `M` and `v` (reducing identically to `10 * n * ε * ‖M‖∞` for `v = 𝟙`). Because
 # the factorisation drops equation 1 as the gauge, row 1 is also checked against the scale
 # `∑_j |M[1, j]| |k[j]|` of its own contributions: an asymmetric kernel vector with tiny
 # `|k[1]|` can otherwise hide an `O(1)` relative error in `(M * k)[1]` below the global
 # bound. Both gates are *relative* with no floor: a bound that cannot fall below one is
 # absolute for every matrix smaller than that, and accepts any invertible matrix scaled down
-# far enough.
+# far enough. `ε` is the epsilon of the real part of `float(T)`.
 function _check_constant_kernel(M::AbstractMatrix{T},
         v::AbstractVector = ones(T, size(M, 2))) where {T}
     Base.require_one_based_indexing(M, v)

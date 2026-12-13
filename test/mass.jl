@@ -638,9 +638,9 @@ Random.seed!(0x2f7a91c4)
 
     @testset "$(rpad("an integer or a complex matrix is deflated, in either representation",76))" begin
         # The kernel check computes in `float(eltype(M))` as the factorisations do, with the
-        # epsilon of its real part; so does `FactorizedMass`, whose `Int` operator returned an
-        # `Int` vector from `\`. The reference is the dense solve of the matrix shifted by the
-        # projector onto the constants, on the mean-free right-hand side.
+        # epsilon of its real part; so does `FactorizedMass`, whose `\` of an `Int` right-hand
+        # side therefore allocates a `Float64` result. The reference is the dense solve of the
+        # matrix shifted by the projector onto the constants, on the mean-free right-hand side.
         b = PeriodicBSplineBasis(GradedMesh(16, 2π), 3)
         S = complex(stiffness_matrix(SplineQuadrature(b)))
         P = sparse([2 -1 0 -1; -1 2 -1 0; 0 -1 2 -1; -1 0 -1 2])   # kernel 𝟙, cyclic banded
