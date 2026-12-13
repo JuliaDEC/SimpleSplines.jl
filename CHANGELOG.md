@@ -20,6 +20,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **The docstring of `quadrature_weights` says that the weights sum to the domain length to
   rounding**, `sum(quadrature_weights(q)) ≈ L`, where it promised `==`.
+- **The docstring of `mass_factorization(q::SplineQuadrature)` says what it returns**: the
+  `MassOperator` of the quadrature, the same object as `mass_operator(q)`, of the
+  representation the basis decides. It claimed a Cholesky factorisation, which only a
+  `PolarSplineQuadrature` holds.
 
 ## [0.6.5] — 2026-12-13
 

@@ -691,10 +691,10 @@ resolves.
 """
 function mass_solve! end
 
-# CHOLMOD factors do not implement an in-place `ldiv!`, so this one allocates a temporary. It
-# is the only representation here that does. `mass_operator` builds it for a
-# `PolarSplineQuadrature`, whose matrix is neither circulant nor banded modulo N; every 1D basis
-# takes one of the other three.
+# CHOLMOD factors do not implement an in-place `ldiv!`, so this one allocates a temporary.
+# The `PolarSplineQuadrature` constructor builds it, for a matrix that is neither circulant nor
+# banded modulo N, by calling `FactorizedMass` itself; `mass_operator(M, basis)` gives every
+# 1D basis one of the other three.
 function mass_solve!(y::AbstractVector, op::FactorizedMass{T, MT, FT, :reject},
         x::AbstractVector) where {T, MT, FT}
     copyto!(y, op.fact \ x)

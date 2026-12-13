@@ -379,15 +379,16 @@ end
 The mass matrix ``\mathbb{M}_{kl} = \int_\Omega \phi_k \phi_l \, dx``, symmetric positive definite.
 
 Assembled once when the [`SplineQuadrature`](@ref) is built and returned by reference; see
-[`mass_factorization`](@ref) for the Cholesky factor that goes with it.
+[`mass_operator`](@ref) for the operator that solves with it.
 """
 mass_matrix(q::SplineQuadrature) = mass_matrix(q.mass)
 
 """
     mass_factorization(q::SplineQuadrature)
 
-The Cholesky factorization of [`mass_matrix`](@ref), for solving with the mass matrix
-without refactorizing.
+The [`MassOperator`](@ref) of the quadrature, the same object as [`mass_operator`](@ref)`(q)`:
+it solves with [`mass_matrix`](@ref) without factorising it again. The basis decides which
+representation it is.
 """
 mass_factorization(q::SplineQuadrature) = q.mass
 
