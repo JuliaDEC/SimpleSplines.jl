@@ -248,15 +248,18 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
         # The representation of the mass matrix is chosen by the basis: circulant, hence
         # diagonalised by the Fourier transform, for a periodic basis on a uniform mesh; a
         # cyclic banded LU for a periodic basis on any other mesh; a banded Cholesky for a
-        # bounded basis. Too coarse a quadrature makes M singular rather than merely
-        # inexact, and `mass_operator` says so by name.
+        # bounded basis. Too coarse a quadrature can make M singular rather than merely
+        # inexact. With nq ≥ p + 1 the quadrature integrates M exactly, so the error is passed
+        # on as it is; below that, the advice names the nq that does.
         mass = try
             mass_operator(M, basis)
         catch err
-            err isa ArgumentError && throw(ArgumentError(
-                "the mass matrix assembled with nq = $(nq) points per cell is not usable " *
-                "for a degree-$(p) basis on $(n) cells: $(err.msg). Use nq ≥ $(p + 1) for " *
-                "an exact mass matrix, or at least nq ≥ 2"))
+            err isa ArgumentError && nq ≤ p &&
+                throw(ArgumentError(
+                    "the mass matrix assembled with nq = $(nq) points per cell is not usable " *
+                    "for a degree-$(p) basis on $(n) cells: it is not positive definite; " *
+                    "nq = $(nq) does not integrate it exactly, nq ≥ $(p + 1) does, which " *
+                    "makes it positive definite"))
             rethrow()
         end
 
@@ -283,7 +286,7 @@ quadrature_nodes(q::SplineQuadrature) = q.x
     quadrature_weights(q::SplineQuadrature)
 
 The global quadrature weights, scaled by the cell widths, so that
-`sum(quadrature_weights(q)) == L`.
+`sum(quadrature_weights(q)) ≈ L`.
 """
 quadrature_weights(q::SplineQuadrature) = q.w
 
@@ -378,15 +381,16 @@ end
 The mass matrix ``\mathbb{M}_{kl} = \int_\Omega \phi_k \phi_l \, dx``, symmetric positive definite.
 
 Assembled once when the [`SplineQuadrature`](@ref) is built and returned by reference; see
-[`mass_factorization`](@ref) for the Cholesky factor that goes with it.
+[`mass_operator`](@ref) for the operator that solves with it.
 """
 mass_matrix(q::SplineQuadrature) = mass_matrix(q.mass)
 
 """
     mass_factorization(q::SplineQuadrature)
 
-The Cholesky factorization of [`mass_matrix`](@ref), for solving with the mass matrix
-without refactorizing.
+The [`MassOperator`](@ref) of the quadrature, the same object as [`mass_operator`](@ref)`(q)`:
+it solves with [`mass_matrix`](@ref) without factorising it again. The basis decides which
+representation it is.
 """
 mass_factorization(q::SplineQuadrature) = q.mass
 

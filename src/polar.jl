@@ -547,8 +547,7 @@ function evaluate_all(B::PolarSplineBasis{T}, x, d::NTuple{2, Int} = (0, 0)) whe
     i₀, bs = evaluate_all(radial, x[1], d[1])
     j₀, bθ = evaluate_all(angular, x[2], d[2])
 
-    # The block holds at most the three pole functions and the parent's local block, so one
-    # allocation of that size each replaces the handful `push!` would grow through.
+    # at most the three pole functions and the parent's local block
     nmax = 3 + length(bs) * length(bθ)
     idx = Int[]
     vals = R[]
@@ -859,8 +858,6 @@ sparse Cholesky of [`mass_operator`](@ref). Neither has the Kronecker shortcut o
 tensor-product projection, and that is the cost of the pole.
 """
 function l2_projection(q::PolarSplineQuadrature, f)
-    # The coefficients take the element type of the load vector, so a complex `f` gives complex
-    # coefficients, as on a `SplineQuadrature`.
     û = _polar_load(q, f)
     mass_solve!(û, q.mass, û)
     return û
@@ -875,7 +872,8 @@ function l2_projection!(û::AbstractVector, q::PolarSplineQuadrature, f)
 end
 
 # The load vector ``\int f \, \Psi_k``. Its element type is that of the weighted sample, which
-# broadcasting makes concrete even when `f` returns values of more than one type.
+# broadcasting makes concrete even when `f` returns values of more than one type, so a complex
+# `f` gives complex coefficients in `l2_projection`, as on a `SplineQuadrature`.
 function _polar_load(q::PolarSplineQuadrature, f)
     F = f isa AbstractVector ? f :
         vec([f(pt) for pt in Iterators.product(quadrature_nodes(q)...)])

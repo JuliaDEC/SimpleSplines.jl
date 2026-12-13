@@ -574,6 +574,36 @@ end
     end
 end
 
+@testset "$(rpad("mul! with a workspace",76))" begin
+    # The axes of `basis_2d` and `basis_3d` have factors of different types, a CirculantMass
+    # and a BandedMass, so a loop that indexes the tuple of factors dispatches at run time.
+    for T in (Float32, Float64), B in (basis_2d(T), basis_3d(T))
+
+        op = mass_operator(TensorProductQuadrature(B))
+        x = T.(randn(size(B)...))
+        work = mass_workspace(op, T)
+        y = similar(x)
+        @test (@inferred mul!(y, op, x, work)) === y
+        @test y == mul!(similar(x), op, x)
+        @test vec(y) ≈ Matrix(op) * vec(x) rtol = 100 * eps(T)
+        # y and x may alias, and a vector of length `length(B)` is accepted
+        z = copy(x)
+        @test mul!(z, op, z, work) == y
+        v = vec(copy(x))
+        @test mul!(v, op, v, work) == vec(y)
+
+        if MEASURE
+            @test allocs(mul!, y, op, x, work) == 0
+        end
+
+        # the checks of the solve
+        bad = mass_workspace(op, T === Float64 ? Float32 : Float64)
+        @test_throws r"^ArgumentError: the workspace has element type" mul!(y, op, x, bad)
+        @test_throws r"^DimensionMismatch: the argument has" mul!(y, op, ones(T, 3), work)
+        @test_throws r"^DimensionMismatch: the argument has" mul!(y, op, ones(T, 3))
+    end
+end
+
 @testset "$(rpad("a periodic axis on a graded mesh solves without allocation",76))" begin
     # The factor of that axis is a `CyclicBandedMass`, which solves in place along the strided
     # lines of the array, so the workspace forms allocate nothing on it either.

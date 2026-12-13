@@ -71,6 +71,13 @@ include("helpers/meshes.jl")
               breakpoints(RandomMesh(16, 0 .. L; seed = 7))
         @test breakpoints(RandomMesh(16, 0 .. L; seed = 7)) !=
               breakpoints(RandomMesh(16, 0 .. L; seed = 8))
+        # one seed draws the same widths in every element type, rounded to it
+        y64 = breakpoints(RandomMesh(16, 0 .. 1; seed = 7))
+        @test breakpoints(RandomMesh{Float64}(16, 0 .. 1; seed = 7)) == y64
+        for T in (Float32, BigFloat)
+            y = breakpoints(RandomMesh{T}(16, 0 .. 1; seed = 7))
+            @test y ≈ y64 rtol = 64 * max(eps(T), eps(Float64))
+        end
         @test_throws ArgumentError RandomMesh(8, 0 .. L; spread = -1)
     end
 

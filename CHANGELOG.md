@@ -16,6 +16,60 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of the API (`KroneckerMassWorkspace{T, D}`, and `ContractWorkspace{T, MW}` with `MW` a
   `KroneckerMassWorkspace{T, D}` or `Nothing`) and that the constructors are internal: obtain a
   workspace from `mass_workspace` or `contract_workspace`.
+- **`mul!(y, op::KroneckerMass, x, work)` applies the operator without allocating,** through
+  the buffers of a `mass_workspace(op, eltype(y))`, as the workspace form of `mass_solve!`
+  solves with it. The product runs along the axes by recursion on the tuple of factors, as
+  the solve does, where it indexed that tuple with a run-time index and dispatched on every
+  axis. `mul!(y, op, x)` builds the workspace on each call; it allocated two buffers per axis
+  and a reshaped array header. `scripts/kronecker_mul_cost.jl` measures both forms; on a
+  `BSplineBasis ⊗ PeriodicBSplineBasis` of 19 × 16 functions, in `Float64`, the `mul!` of
+  `eccf982` allocates 1488 bytes, and the new one 800 bytes without and 0 bytes with a
+  workspace, in the same time. The results agree bit for bit.
+
+### Bug Fixes
+
+- **`mul!(y, op::KroneckerMass, x)` refuses an `x` of another length than `y`** with a
+  `DimensionMismatch`, as `mass_solve!` does. A shorter `x` was copied into the front of `y`
+  and the product of that array returned; a longer one raised a `BoundsError`.
+- **A `SplineQuadrature` whose mass matrix is singular gives advice that holds for its `nq`.**
+  The constructor rewrote every `ArgumentError` of `mass_operator` into a message that quoted
+  the inner error and ended "Use nq ≥ p+1 for an exact mass matrix, or at least nq ≥ 2", also
+  where `nq` was already 2 or more. For a periodic basis on a uniform mesh the quoted error
+  advises `kernel = :project`, a keyword `SplineQuadrature` does not take. Below `nq = p + 1`
+  the message now says that `nq` points per cell do not integrate the mass matrix exactly and
+  that `p + 1` do, without the quotation; from `nq = p + 1` on, the quadrature is exact, and
+  the error of `mass_operator` passes unchanged.
+- **`boundary_conditions((Periodic(), Periodic()))` says what is wrong with it.** The pair
+  raised the error for a `Periodic()` at one end only; it now says that `Periodic()` is one
+  condition on the axis and is given once, not as a pair.
+
+### Changed
+
+- **A `RandomMesh` draws its cell widths as `Float64` numbers and rounds them to its element
+  type**, so one seed gives the same mesh in every element type, to the rounding of that type.
+  A `Float64` mesh does not change. A `Float32` or a `Float16` mesh moves by a few ulp for
+  about half the seeds, and a `BigFloat` mesh changes outright: it drew its widths from the
+  `BigFloat` stream, which is unrelated to the `Float64` one.
+- **The module imports every name it takes from a dependency by name**, in place of a bare
+  `using` of BandedMatrices, ContinuumArrays, FFTW, LinearAlgebra, QuadratureRules, Random and
+  SparseArrays. A name of those packages that the source does not use is no longer reachable
+  as `SimpleSplines.<name>`; no exported name changes.
+
+### Documentation
+
+- **The docstring of `quadrature_weights` says that the weights sum to the domain length to
+  rounding**, `sum(quadrature_weights(q)) ≈ L`, where it promised `==`.
+- **The docstring of `mass_factorization(q::SplineQuadrature)` says what it returns**: the
+  `MassOperator` of the quadrature, the same object as `mass_operator(q)`, of the
+  representation the basis decides. It claimed a Cholesky factorisation, which only the
+  `BandedMass` of a bounded basis holds; a periodic basis takes a `CirculantMass` or a
+  `CyclicBandedMass`.
+- **Docstrings, comments and error messages describe the package as it is**, without notes on
+  what a name or a constructor used to mean. The docstring of the Cox–de Boor recursion
+  `_bspline` states how the two evaluation costs scale and leaves the timings to
+  `scripts/evaluate_cost_scaling.jl`; the note on `MassOperator` no longer quotes timings.
+  The errors for the symbols `:Natural` and `:nothing` name `Free()` and `Natural()` without
+  the history of the two names.
 
 ## [0.6.5] — 2026-12-13
 

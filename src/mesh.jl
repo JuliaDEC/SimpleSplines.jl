@@ -154,8 +154,7 @@ function _check_breakpoints(y::AbstractVector, a, b)
 end
 
 # The domain may be given as an interval, as a two-tuple, or as a single number standing for
-# [0, L]. The last is what the periodic constructors took before there was a domain at all,
-# and it stays because `UniformMesh(n, 2π)` is the common case in a periodic setting.
+# [0, L], the short form of the common periodic case `UniformMesh(n, 2π)`.
 _interval(d::ClosedInterval) = d
 _interval(d::Tuple{Any, Any}) = ClosedInterval(d[1], d[2])
 _interval(L::Number) = ClosedInterval(zero(L), L)
@@ -345,7 +344,9 @@ RandomMesh(n::Integer; kwargs...) = RandomMesh(n, 2convert(Float64, π); kwargs.
 function _random_breakpoints(::Type{T}, n::Integer, a::T, b::T, seed::UInt,
         spread::T) where {T}
     rng = Xoshiro(seed)
-    w = [one(T) + spread * rand(rng, T) for _ in 1:n]
+    # One `Float64` draw per cell, rounded to `T`, so that one seed gives the same mesh, to
+    # the rounding of `T`, in every element type.
+    w = [one(T) + spread * T(rand(rng)) for _ in 1:n]
     w .*= (b - a) / sum(w)
     y = Vector{T}(undef, n + 1)
     y[1] = a
