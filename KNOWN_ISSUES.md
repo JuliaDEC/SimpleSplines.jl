@@ -133,9 +133,9 @@
   matrix as well (`7.1e15`). On a `UniformMesh` the same call raises "the circulant mass matrix
   has a zero eigenvalue". A relative pivot bound like that of `kernel = :project`
   (`n * eps(T)` of the largest pivot) separates these matrices from the mass matrices of
-  `GradedMesh` and `RandomMesh` by a factor of about 800 in `Float32` at `n = 4096`, but that
-  margin falls like `1/n`, and a strongly graded mesh lowers the smallest pivot of a valid mass
-  matrix.
+  `GradedMesh` and `RandomMesh` by a factor of about 300 (degree 5) to 1500 (degree 1) in
+  `Float32` at `n = 4096`, but that margin falls like `1/n`, and a strongly graded mesh lowers
+  the smallest pivot of a valid mass matrix.
 - **kind:** defect
 - **found:** 2026-12-13, on the branch that adds `CyclicBandedMass`; `FactorizedMass` behaves the
   same way on `main`

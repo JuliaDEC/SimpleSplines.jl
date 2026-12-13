@@ -25,11 +25,11 @@ of the first three is built:
 
 All four answer `\`, `ldiv!` and `Matrix`.
 
-A mass matrix is positive definite, but the same three representations carry the other
-assemblies of a [`SplineQuadrature`](@ref), and a stiffness matrix on a periodic basis is
-*singular*: the constants the basis represents lie in its kernel. The `kernel` keyword says
-what to do about that. `:reject` is the default and throws, since a singular assembly is
-usually too coarse a quadrature rather than an intended one. `:project` states that the
+A mass matrix is positive definite, but the representations of a one-dimensional basis carry
+the other assemblies of a [`SplineQuadrature`](@ref), and a stiffness matrix on a periodic
+basis is *singular*: the constants the basis represents lie in its kernel. The `kernel`
+keyword says what to do about that. `:reject` is the default and throws, since a singular
+assembly is usually too coarse a quadrature rather than an intended one. `:project` states that the
 kernel is the constant function (represented by ``\mathbb{1}`` for a partition-of-unity
 basis, or by `1 ./ b.weights` when built via [`mass_operator`](@ref) for a non-uniform
 periodic [`MSplineBasis`](@ref)) and asks for the solution orthogonal to that kernel vector
@@ -282,7 +282,8 @@ A basis function overlaps only the ``2p+1`` others whose supports meet its own, 
 ``\mathbb{M}`` is banded modulo ``N``. The factorisation is ``O(Np^2)`` and a solve ``O(Np)``,
 and, as for [`BandedMass`](@ref), a solve allocates nothing. An LU without pivoting is stable
 here because ``\mathbb{M}`` is symmetric positive definite; the construction checks that every
-pivot is positive.
+pivot is positive. The operator computes in the element type of the factorisation,
+`float(eltype(M))`.
 
 With `kernel = :project` the matrix may be singular, with the constant function in its kernel
 (represented by ``\mathbb{1}`` for a partition-of-unity basis, or by `1 ./ b.weights` when
@@ -307,8 +308,9 @@ struct CyclicBandedMass{T, MT, K} <: MassOperator{T}
                 "the mass matrix is not positive definite; the quadrature is too coarse to " *
                 "resolve the basis")
             F = _cyclic_banded_lu(M, err)
-            all(>(0), _pivots(F)) || throw(err)
-            return new{T, MT, :reject}(M, F, T[], Vector{T}(undef, size(M, 1)))
+            all(p -> real(p) > 0, _pivots(F)) || throw(err)
+            R = eltype(F)
+            return new{R, MT, :reject}(M, F, R[], Vector{R}(undef, size(M, 1)))
         elseif kernel === :project
             return CyclicBandedMass(_ProjectKernel(), M, ones(T, size(M, 2)))
         end
@@ -322,9 +324,10 @@ struct CyclicBandedMass{T, MT, K} <: MassOperator{T}
         # The rule of `_check_definite_minor`, on the pivots rather than on the diagonal of a
         # Cholesky factor, which holds their square roots.
         d = _pivots(F)
-        lo, hi = extrema(d)
-        lo > length(d) * eps(T) * hi || throw(_singular_beyond_the_constants())
-        return new{T, MT, :project}(M, F, k, Vector{T}(undef, size(M, 1)))
+        R = eltype(F)
+        lo, hi = extrema(real, d)
+        lo > length(d) * eps(real(R)) * hi || throw(_singular_beyond_the_constants())
+        return new{R, MT, :project}(M, F, k, Vector{R}(undef, size(M, 1)))
     end
 end
 
@@ -341,6 +344,7 @@ end
 
 # The pivots of an LU without pivoting: the diagonal of U₁₁, then that of the LU of the Schur
 # complement. For a symmetric matrix they are all positive exactly when it is positive definite.
+# Those of a Hermitian matrix are real but for rounding, so the checks read their real parts.
 _pivots(F::CyclicBandedLU) = [F.band[F.k + 1, :]; diag(F.S)]
 
 @doc raw"""

@@ -180,6 +180,14 @@ Random.seed!(0x2f7a91c4)
         # the minor has an exact zero pivot, which stops the cyclic banded factorisation
         @test_throws r"^ArgumentError: the matrix is singular beyond the constants" CyclicBandedMass(
             sparse(P); kernel = :project)
+        # at n = 6 the minor factorises, with a smallest pivot of rounding size, so the pivot
+        # ratio is what refuses it
+        v6 = [(-1.0)^(i + 1) for i in 1:6]
+        P6 = Matrix(I, 6, 6) .- ones(6, 6) ./ 6 .- (v6 * v6') ./ 6
+        @test SimpleSplines.CyclicBandedLU(P6[2:end, 2:end]) isa
+              SimpleSplines.CyclicBandedLU
+        @test_throws r"^ArgumentError: the matrix is singular beyond the constants" CyclicBandedMass(
+            sparse(P6); kernel = :project)
 
         # each says so, rather than reporting the kernel assertion it did accept
         for e in (try
@@ -607,6 +615,25 @@ Random.seed!(0x2f7a91c4)
         # the kernel assertion is checked, as for `FactorizedMass`
         @test_throws r"^ArgumentError: kernel = :project deflates the constants" CyclicBandedMass(
             M; kernel = :project)
+    end
+
+    @testset "$(rpad("an integer or a complex mass matrix builds, as through CHOLMOD",76))" begin
+        # the factor computes in `float(eltype(M))`, and so does the operator
+        b1 = PeriodicBSplineBasis(GradedMesh(2, 2π), 1)
+        opi = mass_operator([2 1; 1 2], b1)
+        @test opi isa CyclicBandedMass{Float64}
+        @test opi \ [1, 2] ≈ [0.0, 1.0] atol = 4 * eps()
+
+        # a complex matrix of real, positive-definite content: the pivots are complex, and
+        # their real parts are checked
+        b = PeriodicBSplineBasis(GradedMesh(16, 2π), 3)
+        M = mass_matrix(SplineQuadrature(b))
+        opc = mass_operator(complex(M), b)
+        @test opc isa CyclicBandedMass{ComplexF64}
+        x = complex.(randn(16), randn(16))
+        @test opc \ x ≈ Matrix(M) \ x rtol = 8 * cond(Matrix(M), 1) * eps()
+        @test_throws r"^ArgumentError: the mass matrix is not positive definite" CyclicBandedMass(
+            complex(-M))
     end
 
     @testset "$(rpad("a BigFloat periodic basis on a graded mesh is solved",76))" begin

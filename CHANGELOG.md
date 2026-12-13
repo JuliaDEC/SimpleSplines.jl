@@ -7,11 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Performance
+### New Features
 
-- **The mass solve of a periodic basis on a non-uniform mesh allocates nothing.** `mass_operator`
-  returns the new `CyclicBandedMass` for a periodic B- or M-spline basis on a `GradedMesh`, a
-  `RandomMesh` or a `GeneralMesh`, in place of the sparse Cholesky `FactorizedMass`. It
+- **`CyclicBandedMass`, the mass operator of a periodic B- or M-spline basis on a `GradedMesh`,
+  a `RandomMesh` or a `GeneralMesh`, solves without allocating.** It
   factorises the mass matrix, which is banded modulo `N`, with `CyclicBandedLU`, and its
   `mass_solve!` solves in place, in a strided argument of any element type and through a buffer
   of its own otherwise; only a right-hand side of an element type wider than the operator's,
@@ -26,14 +25,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   degree 3: build 965 → 212 µs, solve 73 → 65 µs and 229808 → 0 bytes for the mass matrix;
   degree 5: 1374 → 302 µs and 87 → 56 µs. The solutions agree to the condition number of the
   matrix times `eps(T)`.
-- **`FactorizedMass` is unchanged** and remains the operator of a `PolarSplineQuadrature`, whose
-  mass matrix is not banded modulo `N`.
 
 ### Bug Fixes
 
 - **A `SplineQuadrature` of a `BigFloat` periodic basis on a non-uniform mesh builds.** CHOLMOD
   takes only `Float32` and `Float64`, so building the mass operator raised a `TypeError`; the
   cyclic banded factorisation is generic.
+
+### Changed
+
+- **`mass_operator` returns a `CyclicBandedMass` for a periodic B- or M-spline basis on a
+  `GradedMesh`, a `RandomMesh` or a `GeneralMesh`,** in place of the sparse Cholesky
+  `FactorizedMass`. The `MO` type parameter of a `SplineQuadrature` on such a basis changes with
+  it, so code that names the operator type, in an annotation or a method signature, must accept
+  `CyclicBandedMass`.
+- **A `CyclicBandedMass` computes in `float(eltype(M))`.** A matrix of integers gives a
+  `CyclicBandedMass{Float64}`, where it gave a `FactorizedMass{Int64}`. A complex matrix of real
+  positive-definite content builds as it did through CHOLMOD: the construction checks the real
+  parts of the pivots.
+- **`FactorizedMass` is unchanged** and remains the operator of a `PolarSplineQuadrature`, whose
+  mass matrix is not banded modulo `N`.
 
 ## [0.6.4] — 2026-12-13
 
