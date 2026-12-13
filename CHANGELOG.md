@@ -11,7 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`ContractWorkspace` and `KroneckerMassWorkspace` are declared `public`.** They are the
   types that `contract_workspace` and `mass_workspace` return, so a downstream package can
-  name them, for example in a struct field, as part of the API. Neither is exported. Both now
+  name them, for example in a struct field, as part of the API. Neither is exported. Both
   have a docstring, listed on the Library page, which states that the type parameters are part
   of the API (`KroneckerMassWorkspace{T, D}`, and `ContractWorkspace{T, MW}` with `MW` a
   `KroneckerMassWorkspace{T, D}` or `Nothing`) and that the constructors are internal: obtain a
