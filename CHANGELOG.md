@@ -16,6 +16,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the mass matrix exactly and that `p + 1` do; from `nq = p + 1` on, the quadrature is exact,
   and the error of `mass_operator` passes unchanged.
 
+### Changed
+
+- **The module imports every name it takes from a dependency by name**, in place of a bare
+  `using` of BandedMatrices, ContinuumArrays, FFTW, LinearAlgebra, QuadratureRules, Random and
+  SparseArrays. A name of those packages that the source does not use is no longer reachable
+  as `SimpleSplines.<name>`; no exported name changes.
+
 ### Documentation
 
 - **The docstring of `quadrature_weights` says that the weights sum to the domain length to
