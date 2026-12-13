@@ -14,7 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `RandomMesh` or a `GeneralMesh`, in place of the sparse Cholesky `FactorizedMass`. It
   factorises the mass matrix, which is banded modulo `N`, with `CyclicBandedLU`, and its
   `mass_solve!` solves in place, in a strided argument of any element type and through a buffer
-  of its own otherwise. `kernel = :project` checks the kernel and factorises the minor without
+  of its own otherwise; only a complex right-hand side into a result that is not strided takes
+  a vector allocated for the call, as every solve of `FactorizedMass` did. `kernel = :project` checks the kernel and factorises the minor without
   the first degree of freedom as `FactorizedMass` does, and solves in place as well. So
   `l2_projection!` on such a `SplineQuadrature`, and the workspace forms of `mass_solve!`,
   `contract!` and `l2_projection!` on a `TensorProductQuadrature` with such an axis, now

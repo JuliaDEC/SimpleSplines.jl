@@ -705,9 +705,11 @@ function mass_solve!(y::AbstractVector, op::BandedMass{T}, x::AbstractVector) wh
 end
 
 # The factor's `ldiv!` is a loop over indices, so it solves in place in any strided vector,
-# of any stride and any element type, a complex one included. Only another vector goes through
-# the real buffer.
-function mass_solve!(y::AbstractVector, op::CyclicBandedMass, x::AbstractVector)
+# of any stride and any element type, a complex one included. Another vector goes through the
+# buffer of element type `T`, and through a vector allocated for the call where the buffer
+# cannot hold the right-hand side, such as a complex one.
+function mass_solve!(y::AbstractVector, op::CyclicBandedMass{T},
+        x::AbstractVector) where {T}
     Base.require_one_based_indexing(x, y)
     n = length(op.buf)
     length(x) == n || throw(DimensionMismatch(
@@ -717,9 +719,11 @@ function mass_solve!(y::AbstractVector, op::CyclicBandedMass, x::AbstractVector)
     if y isa StridedVector
         y === x || copyto!(y, x)
         _solve!(op, y)
-    else
+    elseif promote_type(T, eltype(x)) === T
         op.buf .= x
         y .= _solve!(op, op.buf)
+    else
+        y .= _solve!(op, collect(promote_type(T, eltype(x)), x))
     end
     return y
 end

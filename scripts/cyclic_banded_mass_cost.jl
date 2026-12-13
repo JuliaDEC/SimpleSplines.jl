@@ -1,5 +1,5 @@
-# What `CyclicBandedMass` costs against the CHOLMOD `FactorizedMass` it replaces as the mass
-# operator of a periodic basis on a non-uniform mesh.
+# What `CyclicBandedMass`, the mass operator of a periodic basis on a non-uniform mesh, costs
+# against the CHOLMOD `FactorizedMass`.
 #
 # For a periodic B-spline basis on a `GradedMesh` of [0, 2π], degrees 3 and 5, both operators
 # are built from the same assembled matrix: the mass matrix (`kernel = :reject`) and the

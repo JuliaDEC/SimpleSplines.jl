@@ -247,8 +247,9 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
 
         # The representation of the mass matrix is chosen by the basis: circulant, hence
         # diagonalised by the Fourier transform, for a periodic basis on a uniform mesh; a
-        # sparse Cholesky factorisation otherwise. Too coarse a quadrature makes M singular
-        # rather than merely inexact, and `mass_operator` says so by name.
+        # cyclic banded LU for a periodic basis on any other mesh; a banded Cholesky for a
+        # bounded basis. Too coarse a quadrature makes M singular rather than merely
+        # inexact, and `mass_operator` says so by name.
         mass = try
             mass_operator(M, basis)
         catch err

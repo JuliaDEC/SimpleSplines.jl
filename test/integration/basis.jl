@@ -519,8 +519,8 @@ Base.IndexStyle(::Type{<:ShiftedVector}) = IndexLinear()
 
         # the representation is a property of the basis, not of the mesh: only the periodic
         # basis on a uniform mesh gets the Fourier one, and only a periodic basis on any
-        # other mesh is left with the sparse Cholesky -- a bounded basis has no seam, so its
-        # mass matrix is banded outright
+        # other mesh takes the cyclic banded one -- a bounded basis has no seam, so its mass
+        # matrix is banded outright
         @test mass_operator(SplineQuadrature(BSplineBasis(m, 3, Periodic()))) isa
               CirculantMass
         @test mass_operator(SplineQuadrature(BSplineBasis(m, 3))) isa BandedMass

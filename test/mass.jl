@@ -534,9 +534,9 @@ Random.seed!(0x2f7a91c4)
     end
 
     @testset "$(rpad("the cyclic banded solve matches CHOLMOD and does not allocate",76))" begin
-        # The reference is the sparse Cholesky of `FactorizedMass`, the representation this one
-        # replaces, on the same matrix. Both are backward stable, so they agree to the
-        # condition number of the matrix times eps, which a mass matrix keeps small.
+        # The reference is the sparse Cholesky of `FactorizedMass` on the same matrix. Both are
+        # backward stable, so they agree to the condition number of the matrix times eps,
+        # which a mass matrix keeps small.
         for T in (Float32, Float64), p in 1:5, n in (8, 40),
             m in (GradedMesh(n, T(2π)), RandomMesh(n, T(2π)))
             b = PeriodicBSplineBasis(m, p)
@@ -585,6 +585,13 @@ Random.seed!(0x2f7a91c4)
                 y, op, [1.0])
             @test_throws r"^DimensionMismatch: mass_solve!: y has length 1, expected" mass_solve!(
                 view([0.0], [1]), op, x)
+
+            # a complex right-hand side, which the real buffer cannot hold, is solved in a
+            # vector of its own; real and imaginary part are two real solves
+            xc = complex.(randn(n), randn(n))
+            yc = view(zeros(ComplexF64, n), idx)
+            expected = complex.(op \ real(xc), op \ imag(xc))
+            @test mass_solve!(yc, op, xc) ≈ expected rtol = 8 * eps()
         end
     end
 
