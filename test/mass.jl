@@ -285,6 +285,54 @@ Random.seed!(0x2f7a91c4)
             S, b; kernel = :project)
     end
 
+    @testset "$(rpad("the defect bound does not overflow on a mesh of huge width",76))" begin
+        # The defect bounds ‖E‖₂ by the square root of a product of two sums of entries of |E|.
+        # The product exceeds floatmax(T) once the sums pass sqrt(floatmax(T)), far below this
+        # width. Taking the roots first leaves the defect finite, and the cutoff with it.
+        for T in (Float64, Float32)
+            a = -floatmax(T) / 64
+            q = SplineQuadrature(
+                PeriodicBSplineBasis(UniformMesh(16, a .. zero(T)), 3); nq = 5)
+            op = mass_operator(q)
+            @test op isa CirculantMass{T}
+            @test all(isfinite, op.ĉ⁻¹)
+            # the entries of the matrix are of the order of the cell width h, so a right-hand
+            # side of that order gives a solution of order one
+            b = fill(T(-a) / 16, 16)
+            x = op \ b
+            @test all(isfinite, x)
+            @test isapprox(mass_matrix(q) * x, b; rtol = 100 * eps(T))
+        end
+
+        # The sparse and the dense defect are finite and scale with the matrix, and a singular
+        # matrix of that size is refused as it is at unit size.
+        for T in (Float64, Float32)
+            n = 64
+            S = stiffness_matrix(SplineQuadrature(
+                PeriodicBSplineBasis(UniformMesh(n, zero(T) .. T(2π)), 1)))
+            # 100 eps of the sum of the first column, which bounds the largest eigenvalue
+            δ = 100 * eps(T) * sum(abs, S[:, 1])
+            S[2, 1] += δ
+            S[2, 3] -= δ
+            s = floatmax(T) / 64 / maximum(abs, S)
+            H = s * S
+            Hd = Matrix(H)
+            c = Vector(H[:, 1])
+            δs = SimpleSplines._check_circulant(H, c, n, sqrt(eps(T)))
+            δd = SimpleSplines._check_circulant(Hd, c, n, sqrt(eps(T)))
+            δ1 = SimpleSplines._check_circulant(
+                Matrix(S), Vector(S[:, 1]), n, sqrt(eps(T)))
+            @test isfinite(δs) && isfinite(δd)
+            # the scaling rounds each entry by eps(T), a few percent of the move of 100 eps
+            @test isapprox(δd, s * δ1; rtol = 1 // 100)
+            @test isapprox(δs, δd; rtol = 100 * eps(T))
+            @test_throws r"^ArgumentError: the circulant mass matrix has a zero eigenvalue" CirculantMass(
+                Hd, n)
+            @test_throws r"^ArgumentError: the circulant mass matrix has a zero eigenvalue" CirculantMass(
+                H, n)
+        end
+    end
+
     @testset "$(rpad("a matrix circulant only to rounding keeps a cutoff above its defect",76))" begin
         # A stiffness matrix assembled on a GeneralMesh with the breakpoints of a UniformMesh
         # is circulant to rounding, not to eps: its cells differ in width by rounding, and it
