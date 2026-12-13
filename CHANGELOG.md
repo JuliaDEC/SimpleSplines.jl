@@ -52,8 +52,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rounding**, `sum(quadrature_weights(q)) ≈ L`, where it promised `==`.
 - **The docstring of `mass_factorization(q::SplineQuadrature)` says what it returns**: the
   `MassOperator` of the quadrature, the same object as `mass_operator(q)`, of the
-  representation the basis decides. It claimed a Cholesky factorisation, which only a
-  `PolarSplineQuadrature` holds.
+  representation the basis decides. It claimed a Cholesky factorisation, which only the
+  `BandedMass` of a bounded basis holds; a periodic basis takes a `CirculantMass` or a
+  `CyclicBandedMass`.
 - **Docstrings, comments and error messages describe the package as it is**, without notes on
   what a name or a constructor used to mean. The docstring of the Cox–de Boor recursion
   `_bspline` states how the two evaluation costs scale and leaves the timings to

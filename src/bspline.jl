@@ -1039,8 +1039,10 @@ end
 # `x` towards zero by `P` wherever `|x| ≥ P`. Each step has `P ≤ |x| < 2P`, so its subtraction
 # is exact (Sterbenz), also for a subnormal `L`, and it has derivative one, which `rem` of a
 # dual number does not: ForwardDiff gives it a NaN partial. The remainder lies in (-L, L), and
-# one pass brings it onto [a,a+L); with `a = 0` the result is `mod(x, L)`. A NaN point stays
-# NaN, and an infinite one becomes NaN, as with `mod`.
+# one pass brings it onto [a,a+L), unless the domain lies within about one period of
+# `±floatmax`, where that pass can overflow in turn and the result is not finite. With
+# `a = 0` the result is `mod(x, L)`. A NaN point stays NaN, and an infinite one
+# becomes NaN, as with `mod`.
 #
 # A `Rational` point is reduced by `mod`, which is exact for it and has no derivative to keep;
 # the product in the pass could overflow its integers.
