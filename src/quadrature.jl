@@ -254,11 +254,12 @@ struct SplineQuadrature{T, BT <: AbstractBSplineBasis{T}, MO <: MassOperator{T}}
         mass = try
             mass_operator(M, basis)
         catch err
-            (err isa ArgumentError && nq ≤ p) || rethrow()
-            throw(ArgumentError(
-                "the mass matrix assembled with nq = $(nq) points per cell is not usable " *
-                "for a degree-$(p) basis on $(n) cells: $(err.msg); nq = $(nq) does not " *
-                "integrate it exactly, nq ≥ $(p + 1) does, which makes it positive definite"))
+            err isa ArgumentError && nq ≤ p &&
+                throw(ArgumentError(
+                    "the mass matrix assembled with nq = $(nq) points per cell is not usable " *
+                    "for a degree-$(p) basis on $(n) cells: $(err.msg); nq = $(nq) does not " *
+                    "integrate it exactly, nq ≥ $(p + 1) does, which makes it positive definite"))
+            rethrow()
         end
 
         # ∫ φ_i dx is a constant of the discretisation like the mass matrix, so it is

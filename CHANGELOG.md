@@ -41,7 +41,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   A `Float64` mesh does not change. A `Float32` or a `Float16` mesh moves by a few ulp for
   about half the seeds, and a `BigFloat` mesh changes outright: it drew its widths from the
   `BigFloat` stream, which is unrelated to the `Float64` one.
-
 - **The module imports every name it takes from a dependency by name**, in place of a bare
   `using` of BandedMatrices, ContinuumArrays, FFTW, LinearAlgebra, QuadratureRules, Random and
   SparseArrays. A name of those packages that the source does not use is no longer reachable
@@ -58,8 +57,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Docstrings, comments and error messages describe the package as it is**, without notes on
   what a name or a constructor used to mean. The docstring of the Cox–de Boor recursion
   `_bspline` states how the two evaluation costs scale and leaves the timings to
-  `scripts/evaluate_cost_scaling.jl`; the note on `MassOperator` no longer quotes timings. The errors for the symbols `:Natural`
-  and `:nothing` name `Free()` and `Natural()` without the history of the two names.
+  `scripts/evaluate_cost_scaling.jl`; the note on `MassOperator` no longer quotes timings.
+  The errors for the symbols `:Natural` and `:nothing` name `Free()` and `Natural()` without
+  the history of the two names.
 
 ## [0.6.5] — 2026-12-13
 
