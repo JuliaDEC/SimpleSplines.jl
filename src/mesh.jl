@@ -154,8 +154,7 @@ function _check_breakpoints(y::AbstractVector, a, b)
 end
 
 # The domain may be given as an interval, as a two-tuple, or as a single number standing for
-# [0, L]. The last is what the periodic constructors took before there was a domain at all,
-# and it stays because `UniformMesh(n, 2π)` is the common case in a periodic setting.
+# [0, L], the short form of the common periodic case `UniformMesh(n, 2π)`.
 _interval(d::ClosedInterval) = d
 _interval(d::Tuple{Any, Any}) = ClosedInterval(d[1], d[2])
 _interval(L::Number) = ClosedInterval(zero(L), L)

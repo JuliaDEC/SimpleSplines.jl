@@ -251,10 +251,10 @@ Base.show(io::IO, ::Natural) = print(io, "Natural()")
 Base.show(io::IO, bc::Robin) = print(io, "Robin(", bc.α, ", ", bc.β, ")")
 Base.show(io::IO, bc::Constraint) = print(io, "Constraint(", join(bc.c, ", "), ")")
 
-# The symbol sugar. Lowercase only, and deliberately not case-insensitive: `:Natural` meant
-# the *unconstrained* clamped basis in the code this package replaces, while `:natural` here
-# means u'' = 0. Accepting the capitalised form would silently hand back a different function
-# space than the caller's old code had, so the names that changed meaning throw instead.
+# The symbol sugar. Lowercase only, and deliberately not case-insensitive: `:natural` is the
+# condition u'' = 0, while a "natural" spline basis can also mean the unconstrained clamped
+# one, `Free()` (see the note of `Free`). A capitalised name and `:nothing` throw with what to
+# write instead, rather than guess which space is meant.
 const _BC_SYMBOLS = Dict{Symbol, BoundaryCondition}(
     :periodic => Periodic(),
     :dirichlet => Dirichlet(),
@@ -265,12 +265,9 @@ const _BC_SYMBOLS = Dict{Symbol, BoundaryCondition}(
 
 const _BC_RENAMED = Dict{Symbol, String}(
     :Natural =>
-        "`:Natural` used to mean the unconstrained clamped basis, which is now " *
-        "`Free()`. `:natural` now means the natural condition u'' = 0, i.e. " *
-        "`Natural()`. Say which you mean.",
-    :nothing =>
-        "`:nothing` used to select the unconstrained clamped basis by falling " *
-        "through a branch. Write `Free()`.",
+        "the unconstrained clamped basis is `Free()`, and `:natural` is the natural " *
+        "condition u'' = 0, i.e. `Natural()`. Say which you mean.",
+    :nothing => "the unconstrained clamped basis is `Free()`.",
     :Dirichlet =>
         "boundary conditions are given in lower case or as types: `:dirichlet` " *
         "or `Dirichlet()`.",

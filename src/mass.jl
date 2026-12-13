@@ -40,11 +40,10 @@ None forms the rank-one shift ``\mathbb{M} + k k^T`` that would remove the singu
 filling the matrix in completely.
 
 !!! note "Where this does and does not matter"
-    A mass solve is a small part of the cost of these discretisations — at ``N = 384`` it is
-    around ``0.06`` ms against a ``2`` ms implicit step. The transform is used because it is
-    the right representation of a circulant operator and because it costs nothing to plan,
-    not because it is where the time goes; that is the assembly, and the answer there is the
-    sparsity of the basis tabulation.
+    A mass solve is a small part of the cost of these discretisations, next to an implicit
+    step. The transform is used because it is the right representation of a circulant
+    operator and because it costs nothing to plan, not because it is where the time goes;
+    that is the assembly, and the answer there is the sparsity of the basis tabulation.
 """
 abstract type MassOperator{T} end
 
@@ -634,8 +633,8 @@ _check_circulant(::Circulant{T}, ::Vector{T}, ::Int, rtol) where {T} = zero(T)
 # distinct and r = mod1(i-j+1, n) is a bijection on 1:n, so counting the stored entries whose
 # predicted value is above the tolerance and comparing that count with the number of such
 # entries in `c` covers the *unstored* positions as well: a column missing one of them cannot
-# reach the count. Both directions in O(nnz), which at n = 512 is 0.004 ms against the 9.1 ms
-# of probing all n^2 positions of a sparse matrix one `getindex` at a time.
+# reach the count. Both directions in O(nnz), where probing all n^2 positions of a sparse
+# matrix one `getindex` at a time is quadratic.
 #
 # The defect also counts the unstored positions. One holds `-cᵣ`, and the count guarantees
 # `|cᵣ| ≤ tol` there. Each row and each column meets every `r` once, so the unstored positions

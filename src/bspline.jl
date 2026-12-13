@@ -56,11 +56,10 @@ Written as it stands the recursion is *unmemoised*, so it splits into two subpro
 level and the cost of one value is ``O(2^p)`` rather than ``O(p^2)``. That is deliberate — the
 point of this function is to be the formula, not to be fast — but it is the reason
 [`evaluate_all!`](@ref) exists rather than a convenience wrapper around a loop over this one.
-Measured at 26 ns per call at ``p = 3`` against 21 ns for the *whole block* through
-[`evaluate_all`](@ref), and 15.5 µs against 104 ns at ``p = 12``; doubling the degree from
-``6`` to ``12`` costs the single value 64 times more and the block 2.6 times more, which is
-``2^6`` against ``(12/6)^2``. `scripts/evaluate_cost_scaling.jl` measures it and fails if the
-two exponents stop being distinguishable.
+At ``p = 3`` one value already costs about as much as the *whole block* through
+[`evaluate_all`](@ref); doubling the degree multiplies the first cost by about ``2^p`` and the
+second by at most about four. `scripts/evaluate_cost_scaling.jl` measures both and fails if
+the two exponents stop being distinguishable.
 
 A knot span of zero length — a repeated knot — contributes nothing, which is what makes the
 recursion well defined at a knot of multiplicity greater than one. The guard is on the span
@@ -738,13 +737,11 @@ end
 # The local-block sum, against a caller-supplied buffer. Only the block contributes, so this
 # is O(p) per point where summing `evaluate` over `eachindex(û)` is O(N).
 #
-# The buffer is the whole of the difference between this and BSplineKit at small `n`, which
-# reaches the block through the spline order carried in its *type* and can therefore keep it
-# on the stack; here the degree is a field, so the length is a run-time value. Passing a
-# `Val`-sized `MVector` instead was measured and does not help -- it halves the allocation and
-# returns the saving in dispatch, because `evaluate_all!` takes an `AbstractVector` and the
-# buffer escapes into it either way. The allocation-free path is therefore a buffer that the
-# caller holds, through `evaluate!`; a sweep over many points below holds one for the sweep.
+# The degree is a field, not a type parameter, so the length of the buffer is a run-time value
+# and the buffer lives on the heap. A `Val`-sized `MVector` does not keep it on the stack:
+# `evaluate_all!` takes an `AbstractVector`, and the buffer escapes into it. The
+# allocation-free path is therefore a buffer that the caller holds, through `evaluate!`; a
+# sweep over many points below holds one for the sweep.
 function _evaluate_block!(values::AbstractVector{R}, b::AbstractBSplineBasis,
         û::AbstractVector, x::Number, d::Integer) where {R}
     j₀ = evaluate_all!(values, b, x, d)

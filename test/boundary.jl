@@ -60,9 +60,8 @@ using Test
     end
 
     @testset "$(rpad("renamed and unknown symbols fail loudly",76))" begin
-        # :Natural used to mean the *unconstrained* clamped basis; :natural now means u''=0.
-        # Accepting the capitalised form would silently hand back a different function space
-        # than the caller's old code had, so it is rejected with the rename spelled out.
+        # :natural means u'' = 0, and a "natural" basis can also mean the unconstrained clamped
+        # one, Free(). The capitalised form is rejected with both spelled out.
         e = try
             BoundaryCondition(:Natural)
         catch err
