@@ -5,6 +5,16 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Repository and CI
+
+- **`test/quality/explicit_imports.jl` keeps three checks of ExplicitImports passing**: no
+  implicit imports, every qualified access through the name's owner, and no self-qualified
+  access. The other four checks fail on names that only the upstream packages can fix, such as
+  `QuasiAdjoint`, which `@simplify` needs in scope, and the non-public `FFTW.ESTIMATE`.
+  ExplicitImports 1.15 is a new test dependency.
+
 ## [0.6.6] — 2026-12-13
 
 ### New Features
