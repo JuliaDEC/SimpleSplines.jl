@@ -15,14 +15,14 @@ with ``\mathcal{F}`` the real discrete Fourier transform over all `N` dimensions
 has a Hermitian spectrum, so the transform keeps its half spectrum, and `σ` is given on it: an
 array of size `(dims[1] ÷ 2 + 1, dims[2:end]...)`, in the frequency order of FFTW's `rfft`. Its
 element type is `T` or `Complex{T}`, with `T` either `Float32` or `Float64`, the types FFTW
-transforms; the operator computes in `T`. A complex symbol that is the transform of a real
-kernel is the case where the half spectrum loses nothing; the inverse transform reads any other
-one as the Hermitian spectrum it would have. The constructor copies `σ` into an `Array`, so a
-later change of the caller's array does not change the operator.
+transforms; the operator computes in `T`. A complex symbol is meant to be the transform of a
+real kernel, which is Hermitian on the full spectrum: then the half spectrum loses nothing. The
+constructor copies `σ` into an `Array`, so a later change of the caller's array does not change
+the operator.
 
 `mul!(y, op, x)` applies the operator, and `op * x` allocates the result. `x` and `y` have size
 `dims`, or are vectors of length `prod(dims)`, read in column-major order. `x` may have any real
-element type, and the result has element type `T`. A complex `x` is applied through its real and
+element type that converts to `T`, and the result has element type `T`. A complex `x` is applied through its real and
 imaginary parts, into a complex result; a complex `x` with a real `y` raises an `ArgumentError`.
 `y` and `x` may alias. A refused call writes nothing.
 

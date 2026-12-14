@@ -770,8 +770,9 @@ function _solve!(op::CyclicBandedMass{T, MT, :project}, y) where {T, MT}
 end
 
 # The spectral operator multiplies by the reciprocal eigenvalues. It takes a real argument of
-# any element type and stride, and a complex one through its real and imaginary parts, and it
-# refuses a complex argument with a real result before it writes anything.
+# any stride and of any element type that converts to `T`, and a complex one through its real
+# and imaginary parts, and it refuses a complex argument with a real result before it writes
+# anything. The lengths are checked here so that the message names the solve.
 function mass_solve!(y::AbstractVector, op::CirculantMass, x::AbstractVector)
     n = size(op, 1)
     length(x) == n || throw(DimensionMismatch(

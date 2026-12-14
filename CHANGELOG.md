@@ -13,7 +13,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   applies `y = F⁻¹(σ ⊙ F x)` with real transforms over every dimension, from a real or complex
   symbol `σ` of `Float32` or `Float64` on the half spectrum of size
   `(dims[1] ÷ 2 + 1, dims[2:end]...)`. `mul!(y, op, x)` takes an array of size `dims` or a
-  vector of length `prod(dims)`, of any real element type and any stride, and a complex `x`
+  vector of length `prod(dims)`, of any stride and any real element type that converts to the
+  symbol's precision, and a complex `x`
   through its real and imaginary parts, without allocating; `op * x` allocates the result. It is
   exported and listed on the Library page. Every FFTW plan of the package is made by one helper
   beside it.

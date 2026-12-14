@@ -788,8 +788,8 @@ Random.seed!(0x2f7a91c4)
                 @test (@allocated mass_solve!(y, op, x32)) == 0
             end
 
-            # the circulant solve broadcasts into and out of its buffer, which would expand a
-            # one-entry argument to length N; the length check refuses it instead
+            # the circulant solve copies into and out of its buffer, which a one-entry argument
+            # would fill in part; the length check refuses it instead
             if op isa CirculantMass
                 @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected" mass_solve!(
                     y, op, Float32[2])
@@ -801,6 +801,7 @@ Random.seed!(0x2f7a91c4)
         end
 
         # with n = 1, the one-entry result of the inverse transform would fill a longer result
+        # in part
         op1 = CirculantMass(ones(1, 1), 1)
         @test_throws r"^DimensionMismatch: mass_solve!: y has length 4, expected 1" mass_solve!(
             zeros(Float32, 4), op1, [2.0])
