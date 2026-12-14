@@ -457,9 +457,9 @@ pointwise multiplication by the reciprocals of ``\hat{c}``, and an inverse trans
 
 The plans are created once, at construction, and the buffers are preallocated, so a solve
 allocates nothing beyond its result. `\` allocates the result; [`mass_solve!`](@ref) does
-not. A real right-hand side of any element type and stride is solved, and a complex one
-through its real and imaginary parts, into a complex result. The buffers are fields of the
-operator, so one operator is not to be shared between threads.
+not. A real right-hand side of any stride and of any element type that converts to `T` is
+solved, and a complex one through its real and imaginary parts, into a complex result. The
+buffers are fields of the operator, so one operator is not to be shared between threads.
 
 The operator computes in `T = float(eltype(M))`, which is `Float32` or `Float64`, the types
 FFTW transforms: an integer matrix is solved in `Float64`. Any other element type, such as
@@ -875,7 +875,9 @@ Only a [`UniformMesh`](@ref) is accepted. A first column describes the whole mat
 the matrix is circulant, and on any other mesh it is not — so this raises rather than falling
 through to [`CyclicBandedMass`](@ref), which would read the vector as something it is not.
 """
-function mass_operator(c::AbstractVector, b::PeriodicBSplineBasis; kernel = :reject)
+Base.@constprop :aggressive function mass_operator(
+        c::AbstractVector, b::PeriodicBSplineBasis;
+        kernel = :reject)
     mesh(b) isa UniformMesh || throw(ArgumentError(
         "a first column describes a mass matrix only when the matrix is circulant, which " *
         "needs a uniform mesh; this basis is on a $(nameof(typeof(mesh(b)))), where the " *

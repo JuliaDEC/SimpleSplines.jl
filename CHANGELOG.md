@@ -14,10 +14,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   symbol `σ` of `Float32` or `Float64` on the half spectrum of size
   `(dims[1] ÷ 2 + 1, dims[2:end]...)`. `mul!(y, op, x)` takes an array of size `dims` or a
   vector of length `prod(dims)`, of any stride and any real element type that converts to the
-  symbol's precision, and a complex `x`
-  through its real and imaginary parts, without allocating; `op * x` allocates the result. It is
-  exported and listed on the Library page. Every FFTW plan of the package is made by one helper
-  beside it.
+  symbol's precision, and a complex `x` through its real and imaginary parts, without allocating;
+  `op * x` allocates the result. It is exported and listed on the Library page. Every FFTW plan
+  of the package is made by one helper beside it.
 - **A `CirculantMass` solves a complex right-hand side**, through its real and imaginary parts,
   into a complex result, without allocating. It raised an `InexactError` (K15, whose
   `ForwardDiff.Dual` half stays open). A complex right-hand side with a real result raises an

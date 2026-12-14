@@ -853,8 +853,9 @@ Random.seed!(0x2f7a91c4)
             κ = cond(Float64.(Matrix(S)[2:end, 2:end]))
             @test norm(W.(S) * W.(ys) - xm) / norm(xm) < 8 * κ * eps(T)
 
-            # the vector form of a uniform mesh follows the same rule
-            @test mass_operator(Vector(M[:, 1]), b) isa CyclicBandedMass{T}
+            # the vector form of a uniform mesh follows the same rule, and infers the
+            # representation of the default kernel mode
+            @test (@inferred mass_operator(Vector(M[:, 1]), b)) isa CyclicBandedMass{T}
 
             # the L2 projection of a sampled function
             û = l2_projection(q, sinpi.(2 .* quadrature_nodes(q)))

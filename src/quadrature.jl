@@ -308,7 +308,8 @@ end
 The [`MassOperator`](@ref) of the quadrature, chosen by the basis rather than by the mesh: a
 [`CirculantMass`](@ref) for a periodic basis of `Float32` or `Float64` on a
 [`UniformMesh`](@ref), a [`CyclicBandedMass`](@ref) for a periodic basis on any other mesh or
-of any other element type, and a [`BandedMass`](@ref) for a bounded basis — clamped or recombined — whose mass matrix has no seam to wrap across.
+of any other element type, and a [`BandedMass`](@ref) for a bounded basis — clamped or
+recombined — whose mass matrix has no seam to wrap across.
 """
 mass_operator(q::SplineQuadrature) = q.mass
 
