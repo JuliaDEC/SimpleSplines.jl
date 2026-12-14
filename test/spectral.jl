@@ -50,6 +50,10 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
 
 @testset "$(rpad("SpectralOperator",80))" begin
     @testset "$(rpad("one, two and three dimensions against the dense reference",76))" begin
+        # the control: the helper sees the allocations of BigFloat arithmetic
+        xb = BigFloat.(randn(8))
+        @test allocations(similar(xb), Diagonal(xb), xb) > 0
+
         for T in (Float32, Float64), dims in DIMS, kind in (:real, :complex)
             σ = kind === :real ? real_symbol(T, dims) : complex_symbol(T, dims)
             op = SpectralOperator(σ, dims)
@@ -134,15 +138,20 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
     end
 
     @testset "$(rpad("the symbol is copied, not referenced",76))" begin
-        σ = real_symbol(Float64, (8,))
-        op = SpectralOperator(σ, (8,))
-        x = randn(8)
-        y = op * x
-        σ .= 0
-        @test op * x == y
-        # a symbol that is not an `Array` is stored as one
-        op = SpectralOperator(view(real_symbol(Float64, (8, 6)), :, :), (8, 6))
-        @test op * ones(8, 6) ≈ ones(8, 6)
+        for T in (Float32, Float64)
+            σ = real_symbol(T, (8,))
+            op = SpectralOperator(σ, (8,))
+            x = T.(randn(8))
+            y = op * x
+            @test eltype(y) === T
+            σ .= 0
+            @test op * x == y
+            # a symbol that is not an `Array` is stored as one
+            op = SpectralOperator(view(real_symbol(T, (8, 6)), :, :), (8, 6))
+            y = op * ones(T, 8, 6)
+            @test y isa Matrix{T}
+            @test isapprox(y, ones(T, 8, 6); rtol = 10 * log2(2 * 48) * eps(T))
+        end
     end
 
     @testset "$(rpad("refused inputs",76))" begin
@@ -168,6 +177,16 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
             ones(Complex{Int}, 5, 6), dims)
         @test_throws r"^ArgumentError: SpectralOperator transforms Float32 and Float64; the symbol has element type BigFloat" SpectralOperator(
             BigFloat.(σ), dims)
+        # element types that are not concrete
+        @test_throws r"^ArgumentError: SpectralOperator transforms Float32 and Float64; the symbol has element type Union\{Float32, Float64\}" SpectralOperator(
+            Union{Float32, Float64}[1.0, 0.5, 1.0], (4,))
+        @test_throws r"^ArgumentError: SpectralOperator transforms Float32 and Float64; the symbol has element type Union\{Float64, ComplexF64\}" SpectralOperator(
+            Union{Float64, ComplexF64}[1.0, 0.5, 1.0], (4,))
+        @test_throws r"^ArgumentError: SpectralOperator transforms Float32 and Float64; the symbol has element type Any" SpectralOperator(
+            Any[1.0, 0.5, 1.0], (4,))
+        # no dimension at all
+        @test_throws r"^ArgumentError: SpectralOperator needs positive dims, got \(\)" SpectralOperator(
+            fill(1.0), ())
 
         # the half spectrum of dims[1] == 1 has one row
         @test SpectralOperator(ones(1, 6), (1, 6)) * ones(1, 6) ≈ ones(1, 6)

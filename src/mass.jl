@@ -318,6 +318,8 @@ The [`CyclicBandedLU`](@ref) factorisation of the mass matrix of a periodic basi
 which it is not circulant: a [`GradedMesh`](@ref), a [`RandomMesh`](@ref) or a
 [`GeneralMesh`](@ref). [`mass_operator`](@ref) also builds it on a [`UniformMesh`](@ref) for
 an element type that FFTW does not transform, such as `Float16`, `BigFloat` or a complex one.
+A solve allocates nothing for an `isbits` element type; one in `BigFloat` allocates, as
+`BigFloat` arithmetic does.
 
 A basis function overlaps only the ``2p+1`` others whose supports meet its own, so
 ``\mathbb{M}`` is banded modulo ``N``. The factorisation is ``O(Np^2)`` and a solve ``O(Np)``,
@@ -498,12 +500,9 @@ struct CirculantMass{T, MT, ST <: SpectralOperator{T, 1}} <: MassOperator{T}
     M::MT
     spectral::ST
 
-    function CirculantMass(M::MT, n::Integer; rtol = sqrt(eps(real(float(eltype(M))))),
+    function CirculantMass(M::MT, n::Integer; rtol = sqrt(eps(_circulant_eltype(M))),
             kernel = :reject) where {MT <: AbstractMatrix}
-        T = float(eltype(M))
-        T <: _FFTWReal || throw(ArgumentError(
-            "CirculantMass transforms Float32 and Float64, not $(eltype(M)); a mass matrix " *
-            "of this element type takes a CyclicBandedMass"))
+        T = _circulant_eltype(M)
         size(M, 1) == n || throw(DimensionMismatch(
             "the mass matrix is $(size(M, 1))×$(size(M, 2)) but n = $(n)"))
         c = Vector{T}(M[:, 1])
@@ -518,6 +517,20 @@ struct CirculantMass{T, MT, ST <: SpectralOperator{T, 1}} <: MassOperator{T}
         spectral = SpectralOperator(ĉ⁻¹, (Int(n),))
         new{T, MT, typeof(spectral)}(M, spectral)
     end
+end
+
+# Whether FFTW transforms the matrices of element type `S`: a concrete real type whose `float`
+# is Float32 or Float64. An abstract `S`, such as `Any` or `Number`, fixes no type to compute
+# in, whatever the entries hold.
+_transforms(S::Type) = S <: Real && isconcretetype(S) && float(S) <: _FFTWReal
+
+# The element type a CirculantMass of `M` computes in. It refuses any other element type
+# before anything else reads `M`, the default `rtol` included.
+function _circulant_eltype(M::AbstractMatrix)
+    _transforms(eltype(M)) || throw(ArgumentError(
+        "CirculantMass transforms Float32 and Float64, not $(eltype(M)); a mass matrix " *
+        "of this element type takes a CyclicBandedMass"))
+    return float(eltype(M))
 end
 
 function CirculantMass(c::AbstractVector, n::Integer; kernel = :reject)
@@ -835,7 +848,7 @@ function mass_operator(M::AbstractMatrix, ::AbstractBSplineBasis; kernel = :reje
 end
 
 function mass_operator(M::AbstractMatrix, b::PeriodicBSplineBasis; kernel = :reject)
-    mesh(b) isa UniformMesh && float(eltype(M)) <: _FFTWReal ?
+    mesh(b) isa UniformMesh && _transforms(eltype(M)) ?
     CirculantMass(M, nbasis(b); kernel) : CyclicBandedMass(M; kernel)
 end
 
@@ -883,6 +896,6 @@ Base.@constprop :aggressive function mass_operator(
         "needs a uniform mesh; this basis is on a $(nameof(typeof(mesh(b)))), where the " *
         "assembly is banded modulo N but not circulant. Pass the assembled matrix instead, " *
         "which takes the cyclic banded representation"))
-    float(eltype(c)) <: _FFTWReal ? CirculantMass(c, nbasis(b); kernel) :
+    _transforms(eltype(c)) ? CirculantMass(c, nbasis(b); kernel) :
     CyclicBandedMass(Circulant(c); kernel)
 end

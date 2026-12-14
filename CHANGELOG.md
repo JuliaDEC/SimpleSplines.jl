@@ -32,9 +32,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Circulant` of the column. A complex matrix of a uniform mesh takes it too.
 - **`CirculantMass(M, n)` computes in `float(eltype(M))`**, as `FactorizedMass` does, so an
   integer matrix builds a `CirculantMass{Float64}`; it raised a `MethodError` for `eps(Int64)`.
-  A `Float16`, `BigFloat` or complex matrix raises an `ArgumentError` that names the element type
-  and `CyclicBandedMass`, before any transform is planned, where it raised a `MethodError` or
-  FFTW's error.
+  A `Float16`, `BigFloat` or complex matrix, or one of an abstract element type such as `Any` or
+  `Number`, raises an `ArgumentError` that names the element type and `CyclicBandedMass`, before
+  any transform is planned, where it raised a `MethodError` or FFTW's error.
 
 ### Changed
 

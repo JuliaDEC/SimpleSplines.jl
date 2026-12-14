@@ -308,14 +308,20 @@ include("helpers/meshes.jl")
         # here and a silent loss of precision for a BigFloat. On a graded mesh the cyclic
         # banded solve takes it, on a uniform one the circulant solve, through its real and
         # imaginary parts.
-        for mk in (n -> GradedMesh(n, 2π), n -> UniformMesh(n, 2π))
-            qc = SplineQuadrature(PeriodicBSplineBasis(mk(16), 3))
+        for T in (Float32, Float64), mk in (GradedMesh, UniformMesh)
+
+            qc = SplineQuadrature(PeriodicBSplineBasis(mk(16, T(2π)), 3))
             fc = cis.(quadrature_nodes(qc))
-            ûc = Vector{ComplexF64}(undef, nbasis(basis(qc)))
+            @test eltype(fc) === Complex{T}
+            ûc = Vector{Complex{T}}(undef, nbasis(basis(qc)))
             @test l2_projection!(ûc, qc, fc) ≈ l2_projection(qc, fc)
-            @test eltype(l2_projection(qc, fc)) == ComplexF64
-            @test l2_projection(qc, fc) ≈
-                  l2_projection(qc, real(fc)) + im * l2_projection(qc, imag(fc))
+            û = l2_projection(qc, fc)
+            @test eltype(û) === Complex{T}
+            # the coefficients solve the mass system of the load vector, formed in Float64
+            M = Float64.(Matrix(mass_matrix(qc)))
+            Φ = Float64.(basis_values(qc))
+            g = Φ * (Float64.(quadrature_weights(qc)) .* ComplexF64.(fc))
+            @test norm(M * ComplexF64.(û) - g) / norm(g) < 8 * eps(T)
         end
     end
 

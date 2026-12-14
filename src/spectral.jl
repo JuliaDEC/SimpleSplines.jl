@@ -51,9 +51,9 @@ struct SpectralOperator{T <: _FFTWReal, N, S <: Union{T, Complex{T}}, PT, IT}
 
     function SpectralOperator(σ::AbstractArray, dims::NTuple{N, Int}) where {N}
         S = eltype(σ)
-        S <: Union{_FFTWReal, Complex{<:_FFTWReal}} || throw(ArgumentError(
+        S in (Float32, Float64, ComplexF32, ComplexF64) || throw(ArgumentError(
             "SpectralOperator transforms Float32 and Float64; the symbol has element type $(S)"))
-        all(>(0), dims) || throw(ArgumentError(
+        N > 0 && all(>(0), dims) || throw(ArgumentError(
             "SpectralOperator needs positive dims, got $(dims)"))
         half = (dims[1] ÷ 2 + 1, Base.tail(dims)...)
         size(σ) == half || throw(DimensionMismatch(

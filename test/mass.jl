@@ -865,6 +865,9 @@ Random.seed!(0x2f7a91c4)
             if T === Float16
                 yb = similar(x)
                 @test solve_allocations(yb, op, x) == 0
+            else
+                # the control: the helper sees the allocations of BigFloat arithmetic
+                @test solve_allocations(similar(x), op, x) > 0
             end
         end
         # a Float32 and a Float64 basis still take the transform
@@ -887,6 +890,17 @@ Random.seed!(0x2f7a91c4)
             BigFloat.(M), 16)
         @test_throws r"^ArgumentError: CirculantMass transforms Float32 and Float64, not ComplexF64; .*CyclicBandedMass" CirculantMass(
             complex(M[:, 1]), 16)
+        # element types that are not concrete, whatever their entries hold
+        for S in (Any, Real, Number, Union{Float32, Float64})
+            pattern = Regex("^ArgumentError: CirculantMass transforms Float32 and Float64, " *
+                            "not \\Q$(S)\\E; .*CyclicBandedMass")
+            @test_throws pattern CirculantMass(Matrix{S}(M), 16)
+            @test_throws pattern CirculantMass(Matrix{S}(M), 16; rtol = 1e-8)
+            @test_throws pattern CirculantMass(Vector{S}(M[:, 1]), 16)
+        end
+        # a concrete element type that is not a number
+        @test_throws r"^ArgumentError: CirculantMass transforms Float32 and Float64, not Char; .*CyclicBandedMass" CirculantMass(
+            fill('a', 16, 16), 16)
         # a complex matrix of a uniform mesh takes the cyclic banded representation
         @test mass_operator(complex(M), b) isa CyclicBandedMass{ComplexF64}
 
@@ -895,6 +909,8 @@ Random.seed!(0x2f7a91c4)
         opi = CirculantMass(Mi, 16)
         @test opi isa CirculantMass{Float64}
         x = randn(16)
+        @test eltype(opi \ x) === Float64
+        @test eltype(opi \ Float32.(x)) === Float64
         @test isapprox(opi \ x, Float64.(Mi) \ x; rtol = 100 * eps())
         @test CirculantMass(Mi[:, 1], 16) isa CirculantMass{Float64}
     end
