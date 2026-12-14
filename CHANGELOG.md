@@ -9,11 +9,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Repository and CI
 
-- **`test/quality/explicit_imports.jl` keeps three checks of ExplicitImports passing**: no
-  implicit imports, every qualified access through the name's owner, and no self-qualified
-  access. The other four checks fail on names that only the upstream packages can fix, such as
-  `QuasiAdjoint`, which `@simplify` needs in scope, and the non-public `FFTW.ESTIMATE`.
-  ExplicitImports 1.15 is a new test dependency.
+- **`test/quality/explicit_imports.jl` runs all seven checks of ExplicitImports.** Each check
+  that fails today carries an ignore list of the names that fail it, so any other name that
+  fails a check fails the test. The lists hold `QuasiAdjoint` as a stale import, which only the
+  code that `@simplify` generates uses; `Mul` and `QuasiAdjoint` as imports not via their
+  owner; `@simplify`, `Mul`, `QMul2` and `QuasiAdjoint` as non-public imports; and
+  `Base.IEEEFloat`, `Base.broadcastable`, `FFTW.ESTIMATE` and `FFTW.UNALIGNED` as non-public
+  qualified accesses. The lists record what is open, not what must stay: a local `Union` could
+  replace `Base.IEEEFloat`, and imports straight from the owner packages could satisfy the
+  owner check. ExplicitImports 1.15 is a new test dependency.
 
 ## [0.6.6] — 2026-12-13
 

@@ -70,10 +70,10 @@ using Test
         @test e isa ArgumentError
         @test occursin("Free()", e.msg)
 
-        @test_throws ArgumentError BoundaryCondition(:nothing)
-        @test_throws ArgumentError BoundaryCondition(:Dirichlet)
-        @test_throws ArgumentError BoundaryCondition(:Periodic)
-        @test_throws ArgumentError BoundaryCondition(:bogus)
+        @test_throws r"^ArgumentError: boundary condition :nothing is not accepted: " BoundaryCondition(:nothing)
+        @test_throws r"^ArgumentError: boundary condition :Dirichlet is not accepted: " BoundaryCondition(:Dirichlet)
+        @test_throws r"^ArgumentError: boundary condition :Periodic is not accepted: " BoundaryCondition(:Periodic)
+        @test_throws r"^ArgumentError: unknown boundary condition :bogus; " BoundaryCondition(:bogus)
 
         # the error names the accepted set
         e2 = try

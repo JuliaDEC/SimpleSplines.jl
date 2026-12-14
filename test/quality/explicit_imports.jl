@@ -2,13 +2,17 @@ using ExplicitImports
 using SimpleSplines
 using Test
 
-# The checks of ExplicitImports that the package passes, kept passing: every name of a
-# dependency is imported by name, every qualified access goes through the name's owner, and
-# no access is qualified with `SimpleSplines` itself.
-# The other four checks fail on names that only the upstream packages can fix: `QuasiAdjoint`,
-# which `@simplify` needs in scope although the source never names it; `Mul` and
-# `QuasiAdjoint`, reached through ContinuumArrays rather than their owners; and names that
-# their owners do not declare public, such as `@simplify` and `FFTW.ESTIMATE`.
-@test check_no_implicit_imports(SimpleSplines) === nothing
-@test check_all_qualified_accesses_via_owners(SimpleSplines) === nothing
-@test check_no_self_qualified_accesses(SimpleSplines) === nothing
+# All seven checks of ExplicitImports run. Each ignore list holds the names that fail its check,
+# so any other name that fails a check fails the test:
+# - `QuasiAdjoint` is imported for the code that `@simplify` generates; the source never names it.
+# - `Mul`, `QMul2`, `QuasiAdjoint` and `@simplify` are imported from ContinuumArrays, which owns
+#   neither `Mul` nor `QuasiAdjoint` and declares none of the four public.
+# - `Base.IEEEFloat`, `Base.broadcastable`, `FFTW.ESTIMATE` and `FFTW.UNALIGNED` are qualified
+#   accesses to names that their owners do not declare public.
+test_explicit_imports(SimpleSplines;
+    no_stale_explicit_imports = (; ignore = (:QuasiAdjoint,)),
+    all_explicit_imports_via_owners = (; ignore = (:Mul, :QuasiAdjoint)),
+    all_explicit_imports_are_public = (;
+        ignore = (Symbol("@simplify"), :Mul, :QMul2, :QuasiAdjoint)),
+    all_qualified_accesses_are_public = (;
+        ignore = (:ESTIMATE, :IEEEFloat, :UNALIGNED, :broadcastable)))
