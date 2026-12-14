@@ -96,16 +96,15 @@
 - **kind:** found late
 - **found:** 2026-12-03; older than `9b11fdb`
 
-### K15 · A `CirculantMass` does not solve a complex or a `ForwardDiff.Dual` argument
+### K15 · A `CirculantMass` does not solve a `ForwardDiff.Dual` argument
 
-- **location:** `src/mass.jl` `op::CirculantMass{T}, x::AbstractVector`
+- **location:** `src/spectral.jl` `function LinearAlgebra.mul!(`
 - **evidence:** the real FFT plans take only arrays of element type `T`, and the real buffer
-  `rbuf` that converts any other argument holds neither a complex number nor a `Dual`. With
+  that converts any other real argument holds no `Dual`. With
   `b = PeriodicBSplineBasis(UniformMesh(16, 0.0 .. 1.0), 3)` and
   `op = mass_operator(mass_matrix(SplineQuadrature(b)), b)`, a `CirculantMass{Float64}`,
-  `op \ randn(ComplexF64, 16)` raises `InexactError: Float64(…)` on the complex entry, and
   `op \ ForwardDiff.Dual.(randn(16), 1.0, 2.0)` raises `MethodError: no method matching
-  Float64(::ForwardDiff.Dual{Nothing, Float64, 2})`. A `BandedMass` solves both.
+  Float64(::ForwardDiff.Dual{Nothing, Float64, 2})`. A `BandedMass` solves it.
 - **kind:** defect
 - **found:** #51
 
@@ -139,21 +138,3 @@
 - **kind:** defect
 - **found:** 2026-12-13, on the branch that adds `CyclicBandedMass`; `FactorizedMass` behaves the
   same way on `main`
-
-### K18 · A `Float16` periodic basis on a `UniformMesh` gets no `SplineQuadrature`
-
-- **location:** `src/mass.jl` `struct CirculantMass`
-- **evidence:** FFTW has no `Float16` transform, so the forward plan of a `CirculantMass{Float16}`
-  computes in `Float32` and `plan * c` returns a `Vector{ComplexF32}`, which the method
-  `_reciprocal_eigenvalues(ĉ::Vector{Complex{T}}, n, kernel, defect::T)` does not take.
-  `SplineQuadrature(PeriodicBSplineBasis(UniformMesh(16, Float16(0) .. Float16(1)), 3))` raises
-  `MethodError: no method matching _reciprocal_eigenvalues(::Vector{ComplexF32}, ::Int64,
-  ::Symbol, ::Float16)`. The same basis in `Float32` builds, and so do a `Float16` periodic basis
-  on a `GradedMesh` and a `Float16` clamped basis on a `UniformMesh`. Converting the eigenvalues
-  alone is no fix: the plans would still be `Float32` plans for the operator's `Float16` buffers.
-  A generic FFT for the circulant solve would remove this together with the `BigFloat` case,
-  where FFTW's `plan_rfft` raises "type BigFloat not supported".
-- **kind:** defect
-- **found:** 2026-12-13, in the review of #61; the `defect::T` argument that rejects the
-  `ComplexF32` eigenvalues dates from `a21fd75`, and before it the operator builds and
-  `mass_solve!` raises a `MethodError` for `mul!` with the `Float32` plan
