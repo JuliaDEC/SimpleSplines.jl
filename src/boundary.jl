@@ -263,7 +263,7 @@ const _BC_SYMBOLS = Dict{Symbol, BoundaryCondition}(
     :free => Free()
 )
 
-const _BC_RENAMED = Dict{Symbol, String}(
+const _BC_REFUSED = Dict{Symbol, String}(
     :Natural =>
         "the unconstrained clamped basis is `Free()`, and `:natural` is the natural " *
         "condition u'' = 0, i.e. `Natural()`. Say which you mean.",
@@ -284,8 +284,8 @@ Normalise a symbol to a [`BoundaryCondition`](@ref). Accepts `:periodic`, `:diri
 """
 function BoundaryCondition(s::Symbol)
     haskey(_BC_SYMBOLS, s) && return _BC_SYMBOLS[s]
-    if haskey(_BC_RENAMED, s)
-        throw(ArgumentError("boundary condition :$(s) is not accepted: " * _BC_RENAMED[s]))
+    if haskey(_BC_REFUSED, s)
+        throw(ArgumentError("boundary condition :$(s) is not accepted: " * _BC_REFUSED[s]))
     end
     throw(ArgumentError(
         "unknown boundary condition :$(s); the accepted symbols are " *
