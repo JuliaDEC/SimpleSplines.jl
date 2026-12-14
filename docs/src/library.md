@@ -121,6 +121,7 @@ l2_projection!
 MassOperator
 CirculantMass
 Circulant
+SpectralOperator
 BandedMass
 CyclicBandedMass
 FactorizedMass

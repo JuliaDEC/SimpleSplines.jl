@@ -7,6 +7,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### New Features
+
+- **`SpectralOperator(σ, dims)` is a Fourier multiplier on real fields of any dimension.** It
+  applies `y = F⁻¹(σ ⊙ F x)` with real transforms over every dimension, from a real or complex
+  symbol `σ` of `Float32` or `Float64` on the half spectrum of size
+  `(dims[1] ÷ 2 + 1, dims[2:end]...)`. `mul!(y, op, x)` takes an array of size `dims` or a
+  vector of length `prod(dims)`, of any real element type and any stride, and a complex `x`
+  through its real and imaginary parts, without allocating; `op * x` allocates the result. It is
+  exported and listed on the Library page. Every FFTW plan of the package is made by one helper
+  beside it.
+- **A `CirculantMass` solves a complex right-hand side**, through its real and imaginary parts,
+  into a complex result, without allocating. It raised an `InexactError` (K15, whose
+  `ForwardDiff.Dual` half stays open). A complex right-hand side with a real result raises an
+  `ArgumentError` before anything is written.
+
+### Bug Fixes
+
+- **A `Float16` or `BigFloat` periodic basis on a `UniformMesh` gets a `SplineQuadrature`**
+  (K18). FFTW transforms `Float32` and `Float64` only, and the construction raised a
+  `MethodError` for `Float16` and "type BigFloat not supported" for `BigFloat`. `mass_operator`
+  now builds a `CyclicBandedMass` for a periodic basis on a `UniformMesh` whose
+  `float(eltype(M))` is not `Float32` or `Float64`, and so does its vector form, on the
+  `Circulant` of the column. A complex matrix of a uniform mesh takes it too.
+- **`CirculantMass(M, n)` computes in `float(eltype(M))`**, as `FactorizedMass` does, so an
+  integer matrix builds a `CirculantMass{Float64}`; it raised a `MethodError` for `eps(Int64)`.
+  A `Float16`, `BigFloat` or complex matrix raises an `ArgumentError` that names the element type
+  and `CyclicBandedMass`, before any transform is planned, where it raised a `MethodError` or
+  FFTW's error.
+
+### Changed
+
+- **`CirculantMass` holds a `SpectralOperator`** built from its reciprocal eigenvalues, and has
+  three type parameters, `CirculantMass{T, MT, ST}`, where it had four, `{T, MT, PT, IT}`, with
+  its own plans and buffers. Code that writes `CirculantMass{T}` is unaffected.
+
 ### Repository and CI
 
 - **`test/quality/explicit_imports.jl` runs all seven checks of ExplicitImports.** Each check
