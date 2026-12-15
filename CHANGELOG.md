@@ -5,7 +5,14 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0] — 2026-12-15
+
+### Breaking Changes
+
+- **`CirculantMass` has three type parameters, `CirculantMass{T, MT, ST}`, where it had four,
+  `{T, MT, PT, IT}`.** It holds a `SpectralOperator` built from its reciprocal eigenvalues in
+  place of its own plans and buffers. Code that writes `CirculantMass{T}` is unaffected; code
+  that names all four parameters, or reads the removed fields, must drop them.
 
 ### New Features
 
@@ -45,12 +52,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   A `Float16`, `BigFloat` or complex matrix, or one of an abstract element type such as `Any` or
   `Number`, raises an `ArgumentError` that names the element type and `CyclicBandedMass`, before
   any transform is planned, where it raised a `MethodError` or FFTW's error.
-
-### Changed
-
-- **`CirculantMass` holds a `SpectralOperator`** built from its reciprocal eigenvalues, and has
-  three type parameters, `CirculantMass{T, MT, ST}`, where it had four, `{T, MT, PT, IT}`, with
-  its own plans and buffers. Code that writes `CirculantMass{T}` is unaffected.
 
 ### Repository and CI
 
