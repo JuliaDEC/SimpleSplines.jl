@@ -889,7 +889,8 @@ zero entry, such as the shifted one above, has ``k = n ÷ 2``.
 
 ```julia
 S = stiffness_matrix(SplineQuadrature(b))
-mass_operator(S[:, 1] .+ inv(size(S, 1)), b)      # O(n); the matrix form is O(n²)
+# a CirculantMass in Float32 or Float64: O(n), where the matrix form is O(n²)
+mass_operator(S[:, 1] .+ inv(size(S, 1)), b)
 ```
 
 Only a [`UniformMesh`](@ref) is accepted. A first column describes the whole matrix only when
