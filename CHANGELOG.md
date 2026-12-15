@@ -5,6 +5,30 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### New Features
+
+- **`SpectralOperator(σ, dims)` takes a symbol on a device**, such as an `MtlArray` or a
+  `CuArray`, and then runs on that device. The symbol is copied into a new array of its own type,
+  the buffers are arrays of that type, the plans come from the device's `plan_rfft` through
+  AbstractFFTs, and `mul!` runs as transforms and broadcasts, without scalar indexing. The
+  element types are those that the device transforms, so a `Float16` `MtlArray` symbol builds;
+  a symbol in host memory keeps the FFTW planning and the `Float32` and `Float64` of before.
+  On a device operator `mul!` takes arrays of the symbol's type, and views and reshapes of
+  them; a host array into a device operator, or a device array into a host one, raises an
+  `ArgumentError` before anything is written, so no array moves between host and device
+  implicitly. The type has three more parameters, the array types of its
+  symbol, its spectral buffer and its real buffers, after the five it had; code that names the
+  first five is unaffected.
+- **A `metal` test group** runs the device tests on Apple silicon, in `Float32` and `Float16`,
+  against the operator on an `Array`, with every device array in private storage and scalar
+  indexing refused; it records a skip where Metal is not functional or the GPU is virtual. The
+  tests are written once in `test/helpers/spectral_device.jl`, as a function of the array
+  constructor and the element types, for a CUDA run to include. The group runs in the new
+  `Metal` workflow, and `test/ci-groups.toml` names that workflow, so that branch protection
+  can require its jobs.
+
 ## [0.7.0] — 2026-12-15
 
 ### Breaking Changes
