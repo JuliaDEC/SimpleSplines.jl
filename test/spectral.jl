@@ -1,6 +1,7 @@
 using SimpleSplines
 using LinearAlgebra
 using Random
+using SharedArrays
 using Test
 
 # FFTW, reached through the package's import so that the test environment needs no FFTW entry
@@ -265,5 +266,28 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
                       SPECTRAL_ERROR * log2(2 * N) * eps(T) * maximum(abs, o.σ) * norm(x)
             end
         end
+    end
+
+    @testset "$(rpad("host arrays of other types",76))" begin
+        # The same values go through the same plans as from an `Array`, so the results agree to
+        # the rounding of the copy, 8 eps.
+        for T in (Float32, Float64)
+            op = SpectralOperator(real_symbol(T, (16,)), (16,))
+            rtol = 8 * eps(T)
+            # a shared array: dense and strided, so it goes to the plans directly
+            xs = SharedArray(T.(rand(16)))
+            y = op * xs
+            @test eltype(y) === T
+            @test isapprox(y, op * collect(xs); rtol)
+            @test isapprox(mul!(SharedArray(zeros(T, 16)), op, xs), op * collect(xs); rtol)
+            # the code units of a string: dense, of an integer type, so it is copied
+            cu = codeunits("abcdefghijklmnop")
+            y = op * cu
+            @test eltype(y) === T
+            @test isapprox(y, op * collect(cu); rtol)
+        end
+        # a host symbol of another array type passes the element-type guard of the host
+        @test_throws r"^ArgumentError: SpectralOperator transforms Float32 and Float64; the symbol has element type Float16" SpectralOperator(
+            SharedArray(Float16.(real_symbol(Float32, (16,)))), (16,))
     end
 end

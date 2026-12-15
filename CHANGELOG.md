@@ -15,12 +15,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   AbstractFFTs, and `mul!` runs as transforms and broadcasts, without scalar indexing. The
   element types are those that the device transforms, so a `Float16` `MtlArray` symbol builds;
   a symbol in host memory keeps the FFTW planning and the `Float32` and `Float64` of before.
-  On a device operator `mul!` takes arrays of the symbol's type, and views and reshapes of
-  them; a host array into a device operator, or a device array into a host one, raises an
-  `ArgumentError` before anything is written, so no array moves between host and device
-  implicitly. The type has three more parameters, the array types of its
-  symbol, its spectral buffer and its real buffers, after the five it had; code that names the
-  first five is unaffected.
+  An array is on a device when the array at the end of its `parent` chain is a
+  `GPUArraysCore.AbstractGPUArray`, so a view or a reshape of a device array is on the device
+  too; every other array is in host memory, and a host operator takes it as before. GPUArraysCore
+  is a new dependency. On a device operator `mul!` takes arrays of the symbol's type, and views
+  and reshapes of them; a host array into a device operator, or a device array into a host one,
+  raises an `ArgumentError` before anything is written, so no array moves between host and
+  device implicitly. The type has three more parameters, the array types of its symbol, its
+  spectral buffer and its real buffers, after the five it had; code that names the first five
+  is unaffected.
 - **A `metal` test group** runs the device tests on Apple silicon, in `Float32` and `Float16`,
   against the operator on an `Array`, with every device array in private storage and scalar
   indexing refused; it records a skip where Metal is not functional or the GPU is virtual. The

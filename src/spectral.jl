@@ -23,7 +23,10 @@ constructor copies `σ`, into an `Array` for a symbol in host memory and into a 
 own type for a symbol on a device, so a later change of the caller's array does not change the
 operator.
 
-A symbol on a device, such as an `MtlArray` or a `CuArray`, keeps the operator on that device:
+An array is on a device when the array at the end of its `parent` chain is an
+`AbstractGPUArray` of GPUArraysCore, such as an `MtlArray` or a `CuArray`; a view or a reshape
+of one is on the device too, and every other array is in host memory. A symbol on a device
+keeps the operator on that device:
 its symbol and buffers are arrays of the symbol's type, its plans come from the device's
 `plan_rfft` through AbstractFFTs, and `mul!` runs as transforms and broadcasts on the device,
 without scalar indexing. Arrays are never moved between host and device: a device operator
@@ -102,15 +105,14 @@ struct SpectralOperator{T <: AbstractFloat, N, S <: Union{T, Complex{T}}, PT, IT
     end
 end
 
-# The name of the array type that holds the elements of `a`: `:Array` for an `Array`, a
-# `BitArray`, a `Memory` and an array that is neither dense nor a wrapper, the parent's for a
-# wrapper such as a view or a reshape, and the array's own for any other dense array, such as
-# `:MtlArray` or `:CuArray`.
-_arraytype(a::DenseArray) = nameof(typeof(a))
-_arraytype(::Union{BitArray, GenericMemory}) = :Array
+# The name of the array type that holds the elements of `a`, found at the end of its `parent`
+# chain, so that a view or a reshape has the type of the array it wraps: the array's own for a
+# device array, an `AbstractGPUArray` such as `:MtlArray` or `:CuArray`, and `:Array` for every
+# array in host memory.
 function _arraytype(a::AbstractArray)
     p = parent(a)
-    return p === a ? :Array : _arraytype(p)
+    p === a || return _arraytype(p)
+    return a isa AbstractGPUArray ? nameof(typeof(a)) : :Array
 end
 
 # Whether `a` is an array on a device, which no FFTW plan can transform.
