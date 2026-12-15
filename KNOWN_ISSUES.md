@@ -139,7 +139,7 @@
 - **found:** 2026-12-13, on the branch that adds `CyclicBandedMass`; `FactorizedMass` behaves the
   same way on `main`
 
-### K19 · A `CyclicBandedMass` of an abstract element type raises a library error or converts to `Float64`
+### K19 · A `CyclicBandedMass` of an abstract element type raises a library error or keeps that type
 
 - **location:** `src/mass.jl` `struct CyclicBandedMass`
 - **evidence:** the constructor computes in `float(eltype(M))` and has no guard on an element
@@ -147,8 +147,10 @@
   `M = Matrix(mass_matrix(SplineQuadrature(b)))`, `CyclicBandedMass(Matrix{Any}(M))` raises
   `MethodError: no method matching float(::Type{Any})`, and
   `CyclicBandedMass(Matrix{Number}(M .+ 0.01im .* M))` raises `InexactError: Float64(…)`, where a
-  `Matrix{ComplexF64}` of the same entries is solved. `mass_operator` sends these matrices of a
-  `UniformMesh` to the same constructor, with the same errors.
+  `Matrix{ComplexF64}` of the same entries is solved. A `Matrix{Union{Missing, Float64}}(M)`
+  builds a `CyclicBandedMass{Union{Missing, Float64}, …}`, whose element type is not concrete
+  and whose solve returns a `Vector{Union{Missing, Float64}}`. `mass_operator` sends these
+  matrices of a `UniformMesh` to the same constructor, with the same results.
 - **kind:** defect
 - **found:** 2026-12-15, by a critic of the branch that adds `SpectralOperator`; the constructor
   is the one on `main`
