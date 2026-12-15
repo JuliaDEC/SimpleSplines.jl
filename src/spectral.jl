@@ -116,7 +116,8 @@ end
 # Whether `a` is an array on a device, which no FFTW plan can transform.
 _on_device(a::AbstractArray) = _arraytype(a) !== :Array
 
-# The one place the package plans a transform. The plans are UNALIGNED so that they accept any
+# The one place the package plans a transform in host memory; a device operator takes its plan
+# from the device's `plan_rfft`. The plans are UNALIGNED so that they accept any
 # argument strided like the array they are made for -- a view into a column of a matrix, in
 # particular, whose alignment an aligned plan would reject at run time.
 #

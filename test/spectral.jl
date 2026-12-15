@@ -246,12 +246,6 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
     end
 
     @testset "$(rpad("contiguous views allocate nothing",76))" begin
-        # `f(y, op, x)` through a function barrier whose arguments have concrete types, called
-        # once before the measurement
-        function alloc(f::F, y::Y, op::O, x::X) where {F, Y, O, X}
-            f(y, op, x)
-            return @allocated f(y, op, x)
-        end
         for T in (Float32, Float64)
             op = SpectralOperator(real_symbol(T, (16,)), (16,))
             op2 = SpectralOperator(real_symbol(T, (8, 6)), (8, 6))
@@ -262,7 +256,7 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
                 (view(zeros(T, 32), 1:2:32), op, view(T.(rand(20)), 2:17)),
                 (zeros(T, 48), op2, view(T.(rand(8, 8)), :, 2:7)))
             for (y, o, x) in cases
-                @test alloc(mul!, y, o, x) == 0
+                @test allocations(y, o, x) == 0
                 # the result against the operator on a copy of `x`, at the bound of the first
                 # testset
                 N = length(x)
