@@ -122,6 +122,8 @@ MassOperator
 CirculantMass
 Circulant
 SpectralOperator
+Base.size(::SpectralOperator)
+Base.eltype(::Type{<:SpectralOperator})
 BandedMass
 CyclicBandedMass
 FactorizedMass

@@ -139,3 +139,22 @@ end
 function *(op::SpectralOperator{T}, x::AbstractArray) where {T}
     mul!(similar(x, eltype(x) <: Complex ? Complex{T} : T), op, x)
 end
+
+"""
+    size(op::SpectralOperator)
+    size(op::SpectralOperator, d)
+
+The size `dims` of the fields that `op` maps, as given to the constructor, as the size of an
+FFT plan is that of its input. A vector argument of `mul!` has length `prod(size(op))`.
+"""
+Base.size(op::SpectralOperator) = size(op.re)
+Base.size(op::SpectralOperator, d::Integer) = size(op.re, d)
+
+"""
+    eltype(::Type{<:SpectralOperator{T}})
+
+The real type `T` in which the operator computes, `Float32` or `Float64`, whatever the element
+type of its symbol: `op * x` has element type `T` for a real `x` and `Complex{T}` for a complex
+one.
+"""
+Base.eltype(::Type{<:SpectralOperator{T}}) where {T} = T

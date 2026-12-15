@@ -8,6 +8,24 @@ using Test
 # a fixed seed, so that a failure on some random right-hand side is reproducible
 Random.seed!(0x2f7a91c4)
 
+# The normwise backward error of a computed solution `y` of `M y = x`, in the 2-norm, with the
+# residual formed in BigFloat so that it measures the solve and not the rounding of the product.
+function normwise_backward_error(M, y, x)
+    r = norm(big.(M) * big.(y) - big.(x))
+    return r / (opnorm(Float64.(Matrix(M))) * norm(big.(y)) + norm(big.(x)))
+end
+
+relative_residual(M, y, x) = norm(big.(M) * big.(y) - big.(x)) / norm(big.(x))
+
+# The bound on the relative residual of a solve. A solution with normwise backward error η has
+# relative residual at most η (κ + 1) to first order, with κ the 2-norm condition number of
+# `M`. The largest η measured over the solves this file bounds this way is 0.73 eps(T): the
+# transform solve of a degree-3 basis on 16 cells in Float32 and Float64, 2000 real, complex
+# and Float32 right-hand sides each; the cyclic banded solve of degree 1 and 3 on 32 cells in
+# Float16 (300) and BigFloat (30); and the 4×4 non-symmetric circulant in Float32 and Float64
+# (5000); on Julia 1.13.5, aarch64. Four times that, rounded up, is the factor 3.
+residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
+
 @testset "$(rpad("Mass Operator Tests",80))" begin
     @testset "$(rpad("the mesh decides the representation",76))" begin
         # a uniform mesh makes the basis functions translates of one cardinal spline, so M
@@ -825,11 +843,9 @@ Random.seed!(0x2f7a91c4)
 
     @testset "$(rpad("a Float16 or BigFloat uniform periodic basis takes the cyclic banded solve",76))" begin
         # FFTW transforms Float32 and Float64 only, so these element types take the
-        # representation of a non-uniform mesh. The residual is formed in a wider type than
-        # Float16, so that it measures the solve and not the rounding of the product.
+        # representation of a non-uniform mesh.
         for T in (Float16, BigFloat), p in (1, 3)
 
-            W = T === Float16 ? Float64 : BigFloat
             b = PeriodicBSplineBasis(UniformMesh(32, zero(T) .. one(T)), p)
             q = SplineQuadrature(b)
             op = mass_operator(q)
@@ -839,7 +855,7 @@ Random.seed!(0x2f7a91c4)
             x = T.(range(0.1, 1.6, length = 32))
             y = op \ x
             @test eltype(y) === T
-            @test norm(W.(M) * W.(y) - W.(x)) / norm(W.(x)) < 4 * eps(T)
+            @test relative_residual(M, y, x) < residual_bound(M, T)
 
             # the stiffness matrix, with the constants deflated
             S = stiffness_matrix(q)
@@ -847,11 +863,19 @@ Random.seed!(0x2f7a91c4)
             @test ops isa CyclicBandedMass{T}
             ys = ops \ x
             @test eltype(ys) === T
-            # the solution of the mean-free right-hand side, to the rounding of a solve with
-            # the condition number of the minor that the deflation factorises
-            xm = W.(x) .- sum(W.(x)) / 32
-            κ = cond(Float64.(Matrix(S)[2:end, 2:end]))
-            @test norm(W.(S) * W.(ys) - xm) / norm(xm) < 8 * κ * eps(T)
+            # The solution of the mean-free right-hand side, by its normwise backward error,
+            # which does not grow with the condition number of the minor that the deflation
+            # factorises, 130 to 414 here, where the relative residual does. For this
+            # right-hand side it is 0.22 to 0.44 eps(T) for degree 1 and 3 in Float16 and
+            # BigFloat (Julia 1.13.5, aarch64); four times the largest, rounded up, is 2 eps(T).
+            # A zero solution has backward error 1.
+            xm = big.(x) .- sum(big.(x)) / 32
+            @test normwise_backward_error(S, ys, xm) < 2 * eps(T)
+            # The residual cannot see a constant added to the solution, which `S` annihilates.
+            # The solve removes the constant component with a dot product of 32 terms in T,
+            # whose rounding leaves at most (32/2 + 1) eps(T) of it relative to the solution.
+            k = fill(1 / sqrt(big(32)), 32)
+            @test abs(dot(k, big.(ys))) / norm(big.(ys)) < (32 / 2 + 1) * eps(T)
 
             # the vector form of a uniform mesh follows the same rule, and infers the
             # representation of the default kernel mode
@@ -936,7 +960,7 @@ Random.seed!(0x2f7a91c4)
         x = randn(16)
         @test eltype(opi \ x) === Float64
         @test eltype(opi \ Float32.(x)) === Float64
-        @test isapprox(opi \ x, Float64.(Mi) \ x; rtol = 100 * eps())
+        @test relative_residual(Mi, opi \ x, x) < residual_bound(Mi, Float64)
         @test CirculantMass(Mi[:, 1], 16) isa CirculantMass{Float64}
     end
 
@@ -947,13 +971,14 @@ Random.seed!(0x2f7a91c4)
             op = mass_operator(q)
             @test op isa CirculantMass{T}
             M = mass_matrix(q)
-            relres(y, x) = norm(M * y - x) / norm(x)
+            relres(y, x) = relative_residual(M, y, x)
+            bound = residual_bound(M, T)
 
             # a real argument and result
             x = T.(randn(16))
             y = op \ x
             @test eltype(y) === T
-            @test relres(y, x) < 100 * eps(T)
+            @test relres(y, x) < bound
             @test solve_allocations(similar(x), op, x) == 0
 
             # a stride-2 argument and result
@@ -961,7 +986,7 @@ Random.seed!(0x2f7a91c4)
             xs .= x
             ys = view(fill(T(7), 32), 1:2:32)
             mass_solve!(ys, op, xs)
-            @test relres(ys, x) < 100 * eps(T)
+            @test relres(ys, x) < bound
             @test all(==(T(7)), parent(ys)[2:2:end])
             @test solve_allocations(ys, op, xs) == 0
 
@@ -970,7 +995,7 @@ Random.seed!(0x2f7a91c4)
                 x32 = Float32.(randn(16))
                 y = zeros(16)
                 mass_solve!(y, op, x32)
-                @test relres(y, Float64.(x32)) < 100 * eps(T)
+                @test relres(y, x32) < bound
                 @test solve_allocations(y, op, x32) == 0
             end
 
@@ -979,7 +1004,7 @@ Random.seed!(0x2f7a91c4)
             yc = op \ xc
             @test eltype(yc) === Complex{T}
             @test isapprox(yc, op \ real(xc) + im * (op \ imag(xc)); rtol = 8 * eps(T))
-            @test relres(yc, xc) < 100 * eps(T)
+            @test relres(yc, xc) < bound
             @test solve_allocations(similar(xc), op, xc) == 0
 
             # aliased, in either path
@@ -1004,7 +1029,7 @@ Random.seed!(0x2f7a91c4)
             for x in (T[1, 2, 3, 4], T.(randn(4)))
                 y = op \ x
                 @test eltype(y) === T
-                @test norm(C * y - x) / norm(x) < (T === Float64 ? 1e-14 : 8 * eps(T))
+                @test relative_residual(C, y, x) < residual_bound(C, T)
             end
         end
     end

@@ -15,8 +15,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `(dims[1] ÷ 2 + 1, dims[2:end]...)`. `mul!(y, op, x)` takes an array of size `dims` or a
   vector of length `prod(dims)`, of any stride and any real element type that converts to the
   symbol's precision, and a complex `x` through its real and imaginary parts, without allocating;
-  `op * x` allocates the result. It is exported and listed on the Library page. Every FFTW plan
-  of the package is made by one helper beside it.
+  `op * x` allocates the result. `size(op)` is `dims`, the size of the fields the operator maps,
+  as the size of an FFT plan is that of its input, and `size(op, d)` is its `d`-th entry, 1 beyond
+  the last dimension. `eltype(op)` is the real type the operator computes in, `Float32` or
+  `Float64`, whatever the element type of the symbol; `op * x` has that element type for a real
+  `x` and its complex counterpart for a complex one. It is exported, and it and both methods are
+  listed on the Library page. Every FFTW plan of the package is made by one helper beside it.
 - **A `CirculantMass` solves a complex right-hand side**, through its real and imaginary parts,
   into a complex result, without allocating. It raised an `InexactError` (K15, whose
   `ForwardDiff.Dual` half stays open). A complex right-hand side with a real result raises an

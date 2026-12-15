@@ -3,8 +3,8 @@ using LinearAlgebra
 using Random
 using Test
 
-# The reference transforms are FFTW's own, reached through the package's import so that the
-# test environment needs no FFTW entry of its own.
+# FFTW, reached through the package's import so that the test environment needs no FFTW entry
+# of its own, makes the complex symbols; the reference below does not use it.
 const FFTW = SimpleSplines.FFTW
 
 Random.seed!(0x51c7e0a3)
@@ -14,19 +14,40 @@ Random.seed!(0x51c7e0a3)
 allocations(y::Y, op::O, x::X) where {Y, O, X} = (mul!(y, op, x); @allocated mul!(y, op, x))
 
 # The dense matrix of `x ↦ F⁻¹(σ ⊙ F x)` on vectors of length `prod(dims)` read in column-major
-# order, built column by column from FFTW's `rfft` and `irfft` in `Float64`.
+# order, as an explicit DFT in `BigFloat`, independent of FFTW. The operator is a circulant
+# with kernel `h(δ) = (1/N) Σₖ σ(k) exp(2πi k·δ/dims)`, where `σ(k)` on the full spectrum is the
+# Hermitian extension of the half spectrum, `σ(k) = conj(σ(-k))`. Each phase `k·δ/dims` is
+# reduced modulo one as a rational before it is rounded.
 function dense_reference(σ, dims)
     N = prod(dims)
-    region = 1:length(dims)
-    s = map(ComplexF64, σ)
-    D = zeros(N, N)
-    for j in 1:N
-        e = zeros(dims...)
-        e[j] = 1
-        D[:, j] = vec(FFTW.irfft(s .* FFTW.rfft(e, region), dims[1], region))
+    full = Array{Complex{BigFloat}}(undef, dims)
+    for I in CartesianIndices(dims)
+        k = Tuple(I) .- 1
+        full[I] = k[1] ≤ dims[1] ÷ 2 ? Complex{BigFloat}(σ[(k .+ 1)...]) :
+                  conj(Complex{BigFloat}(σ[(mod.(.-k, dims) .+ 1)...]))
     end
-    return D
+    h = Array{BigFloat}(undef, dims)
+    for J in CartesianIndices(dims)
+        δ = Tuple(J) .- 1
+        s = zero(Complex{BigFloat})
+        for I in CartesianIndices(dims)
+            t = mod(sum(((Tuple(I)[d] - 1) * δ[d]) // dims[d] for d in eachindex(dims)), 1)
+            s += full[I] * cispi(2 * BigFloat(t))
+        end
+        h[J] = real(s) / N
+    end
+    lin = CartesianIndices(dims)
+    return [h[(mod.(Tuple(lin[i]) .- Tuple(lin[j]), dims) .+ 1)...] for i in 1:N, j in 1:N]
 end
+
+# The error bound of the operator against the reference, normwise:
+# ‖op * x - D x‖ ≤ SPECTRAL_ERROR · log2(2N) · eps(T) · max|σ| · ‖x‖. The forward and the
+# inverse transform each err by a multiple of log2(N) · eps(T) relative to their argument, and
+# the multiplication by σ scales the error of the first by at most max|σ|; log2(2N) keeps the
+# bound positive at N = 1. The largest measured ratio is 0.48, over every `DIMS`, a real symbol
+# and 10 complex ones each, 30 real and 30 complex arguments each, in Float32 and Float64
+# (Julia 1.13.5, aarch64). Four times that, rounded up, is the factor 2.
+const SPECTRAL_ERROR = 2
 
 # A real symbol that is even in every wavenumber, like that of a Laplacian, and so the real
 # transform of a real kernel: Hermitian-consistent on the half spectrum.
@@ -59,36 +80,44 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
             op = SpectralOperator(σ, dims)
             D = dense_reference(σ, dims)
             N = prod(dims)
-            rtol = 10 * log2(2 * N) * eps(T)
-            ref(x) = reshape(D * vec(Array(x)), size(x))
+            bound = SPECTRAL_ERROR * log2(2 * N) * eps(T) * maximum(abs, σ)
+            # `y` against the reference image of `x`, both read as vectors in column-major order
+            agrees(y, x) = norm(vec(y) - D * big.(vec(Array(x)))) ≤ bound * norm(x)
 
             # a real array of size `dims`, through `*` and `mul!`
             x = T.(randn(dims...))
             y = op * x
             @test y isa Array{T, length(dims)}
             @test size(y) == dims
-            @test isapprox(y, ref(x); rtol)
+            @test agrees(y, x)
             y = similar(x)
             @test mul!(y, op, x) === y
-            @test isapprox(y, ref(x); rtol)
+            @test agrees(y, x)
             @test allocations(y, op, x) == 0
+
+            # the size of the fields it maps, and the type it computes in
+            @test size(op) == dims
+            @test size(op, 1) == dims[1]
+            @test size(op, length(dims) + 1) == 1
+            @test eltype(op) === T
+            @test eltype(typeof(op)) === T
 
             # a vector of length prod(dims), read in column-major order
             v = vec(copy(x))
             w = op * v
             @test w isa Vector{T}
-            @test isapprox(w, vec(ref(x)); rtol)
+            @test agrees(w, x)
             @test allocations(similar(v), op, v) == 0
 
             # a vector argument into an array result, and back
-            @test isapprox(mul!(similar(x), op, v), ref(x); rtol)
-            @test isapprox(mul!(similar(v), op, x), vec(ref(x)); rtol)
+            @test agrees(mul!(similar(x), op, v), x)
+            @test agrees(mul!(similar(v), op, x), x)
 
             # a stride-2 argument and a stride-2 result; the skipped entries stay
             xs = strided(T, N)
             xs .= v
             ys = strided(T, N)
-            @test isapprox(mul!(ys, op, xs), vec(ref(x)); rtol)
+            @test agrees(mul!(ys, op, xs), x)
             @test all(==(T(7)), parent(ys)[2:2:end])
             @test all(==(T(7)), parent(xs)[2:2:end])
             @test allocations(ys, op, xs) == 0
@@ -97,43 +126,43 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
             A = fill(T(7), 2dims[1], dims[2:end]...)
             xv = view(A, 1:2:(2dims[1]), ntuple(_ -> Colon(), length(dims) - 1)...)
             xv .= x
-            @test isapprox(op * xv, ref(x); rtol)
+            @test agrees(op * xv, x)
 
             # an integer array goes through the real buffer, and the result has element type T
             xi = rand(-5:5, dims...)
             yi = op * xi
             @test yi isa Array{T, length(dims)}
-            @test isapprox(yi, ref(xi); rtol)
+            @test agrees(yi, xi)
             @test allocations(similar(x), op, xi) == 0
 
             # a Float64 argument of a Float32 operator, and the reverse
             xo = (T === Float32 ? Float64 : Float32).(randn(dims...))
-            @test isapprox(mul!(similar(x), op, xo), ref(T.(xo)); rtol)
+            @test agrees(mul!(similar(x), op, xo), T.(xo))
             @test allocations(similar(x), op, xo) == 0
 
             # a complex array: both parts, into a complex result
             xc = Complex{T}.(randn(dims...), randn(dims...))
             yc = op * xc
             @test yc isa Array{Complex{T}, length(dims)}
-            @test isapprox(yc, ref(xc); rtol)
-            @test isapprox(real(yc), ref(real(xc)); rtol)
-            @test isapprox(imag(yc), ref(imag(xc)); rtol)
+            @test agrees(yc, xc)
+            @test agrees(real(yc), real(xc))
+            @test agrees(imag(yc), imag(xc))
             @test allocations(similar(xc), op, xc) == 0
             vc = vec(copy(xc))
-            @test isapprox(op * vc, vec(ref(xc)); rtol)
+            @test agrees(op * vc, xc)
             @test allocations(similar(vc), op, vc) == 0
 
             # a real argument into a complex result
-            @test isapprox(mul!(similar(xc), op, x), ref(x); rtol)
+            @test agrees(mul!(similar(xc), op, x), x)
 
             # in place, in the real and in the complex path
             z = copy(x)
-            @test isapprox(mul!(z, op, z), ref(x); rtol)
+            @test agrees(mul!(z, op, z), x)
             zc = copy(xc)
-            @test isapprox(mul!(zc, op, zc), ref(xc); rtol)
+            @test agrees(mul!(zc, op, zc), xc)
             zs = strided(T, N)
             zs .= v
-            @test isapprox(mul!(zs, op, zs), vec(ref(x)); rtol)
+            @test agrees(mul!(zs, op, zs), x)
         end
     end
 
@@ -147,10 +176,14 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
             σ .= 0
             @test op * x == y
             # a symbol that is not an `Array` is stored as one
-            op = SpectralOperator(view(real_symbol(T, (8, 6)), :, :), (8, 6))
+            σv = real_symbol(T, (8, 6))
+            op = SpectralOperator(view(σv, :, :), (8, 6))
             y = op * ones(T, 8, 6)
             @test y isa Matrix{T}
-            @test isapprox(y, ones(T, 8, 6); rtol = 10 * log2(2 * 48) * eps(T))
+            # the constant mode has the factor σ[1, 1] = 1; the bound is that of the first testset
+            @test norm(y - ones(T, 8, 6)) ≤
+                  SPECTRAL_ERROR * log2(2 * 48) * eps(T) * maximum(abs, σv) *
+                  norm(ones(8, 6))
         end
     end
 
