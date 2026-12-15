@@ -1,6 +1,8 @@
 using SafeTestsets
 
-const GROUPS = isempty(ARGS) ? ["core", "slow"] : ARGS
+const GROUPS = isempty(ARGS) ?
+               (Sys.isapple() && Sys.ARCH === :aarch64 ? ["core", "slow", "metal"] :
+                ["core", "slow"]) : ARGS
 
 if "core" in GROUPS
     @safetestset "Aqua" include("quality/aqua.jl")
@@ -19,6 +21,11 @@ if "core" in GROUPS
     @safetestset "Caller-held workspaces" include("integration/workspaces.jl")
     @safetestset "DeRhamComplex" include("derham.jl")
 end
+if "slow" in GROUPS
+end
 if "doctests" in GROUPS
     @safetestset "Doctests" include("quality/doctests.jl")
+end
+if "metal" in GROUPS
+    @safetestset "Spectral operators on Metal" include("devices/metal.jl")
 end

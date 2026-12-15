@@ -1,0 +1,8 @@
+# The test groups that CI runs. GROUPS in runtests.jl lists the same groups.
+# `groups`: the groups that an empty selection runs; on Apple silicon it runs `metal` after them.
+# `split = false`: each matrix entry runs all groups in one job, under the job names of a
+# repository without groups.
+# `workflows`: the device workflow, whose jobs are required checks; it runs the group `metal`.
+groups = ["core", "slow"]
+split = false
+workflows = ["Metal.yml"]
