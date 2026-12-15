@@ -11,7 +11,9 @@ of the first three is built:
   - [`CirculantMass`](@ref) for a periodic basis on a [`UniformMesh`](@ref), where the basis
     functions are translates of a single cardinal spline and ``\mathbb{M}`` is *circulant*,
     hence diagonalised by the discrete Fourier transform. A solve is two transforms and a
-    pointwise multiplication, ``O(N \log N)``, with the transforms planned once.
+    pointwise multiplication, ``O(N \log N)``, with the transforms planned once. FFTW
+    transforms `Float32` and `Float64` only, so a basis of another element type takes a
+    [`CyclicBandedMass`](@ref) instead.
   - [`BandedMass`](@ref) for a bounded basis. The overlaps are contiguous — there is no seam —
     so the matrix is banded outright and a banded Cholesky solves it in ``O(Np)`` with no
     allocation at all.
@@ -314,7 +316,10 @@ end
 
 The [`CyclicBandedLU`](@ref) factorisation of the mass matrix of a periodic basis on a mesh on
 which it is not circulant: a [`GradedMesh`](@ref), a [`RandomMesh`](@ref) or a
-[`GeneralMesh`](@ref).
+[`GeneralMesh`](@ref). [`mass_operator`](@ref) also builds it on a [`UniformMesh`](@ref) for
+an element type that FFTW does not transform, such as `Float16`, `BigFloat` or a complex one.
+A solve allocates nothing for an `isbits` element type; one in `BigFloat` allocates, as
+`BigFloat` arithmetic does.
 
 A basis function overlaps only the ``2p+1`` others whose supports meet its own, so
 ``\mathbb{M}`` is banded modulo ``N``. The factorisation is ``O(Np^2)`` and a solve ``O(Np)``,
@@ -439,7 +444,7 @@ end
     CirculantMass(c::AbstractVector, n; kernel = :reject)
 
 The mass matrix of a uniform periodic mesh, represented by the eigenvalues of its circulant
-structure and a pair of planned real transforms.
+structure: a [`SpectralOperator`](@ref) whose symbol is their reciprocals.
 
 On a uniform mesh every basis function is a translate of one cardinal spline, so
 ``\mathbb{M}_{kl}`` depends only on ``k - l \bmod N`` and
@@ -452,9 +457,16 @@ On a uniform mesh every basis function is a translate of one cardinal spline, so
 with ``F`` the discrete Fourier transform. A solve is therefore a forward transform, a
 pointwise multiplication by the reciprocals of ``\hat{c}``, and an inverse transform.
 
-The plans are created once, at construction, and the spectral buffer is preallocated, so a
-solve allocates nothing beyond its result. `\` allocates the result; [`mass_solve!`](@ref)
-does not.
+The plans are created once, at construction, and the buffers are preallocated, so a solve
+allocates nothing beyond its result. `\` allocates the result; [`mass_solve!`](@ref) does
+not. A real right-hand side of any stride and of any element type that converts to `T` is
+solved, and a complex one through its real and imaginary parts, into a complex result. The
+buffers are fields of the operator, so one operator is not to be shared between threads.
+
+The operator computes in `T = float(eltype(M))`, which is `Float32` or `Float64`, the types
+FFTW transforms: an integer matrix is solved in `Float64`. Any other element type, such as
+`Float16`, `BigFloat` or a complex one, raises an `ArgumentError`; [`mass_operator`](@ref)
+gives such a matrix a [`CyclicBandedMass`](@ref).
 
 The first column is read from the assembled matrix rather than recomputed, and the
 construction checks that the matrix really is circulant — a silent mismatch here would give
@@ -484,18 +496,13 @@ kernel-mode parameter and there is one [`mass_solve!`](@ref) for both modes.
 [`FactorizedMass`](@ref) and [`CyclicBandedMass`](@ref) carry such a parameter because there
 the two modes are two different solves, and the parameter is what selects between them.
 """
-struct CirculantMass{T, MT, PT, IT} <: MassOperator{T}
+struct CirculantMass{T, MT, ST <: SpectralOperator{T, 1}} <: MassOperator{T}
     M::MT
-    ĉ⁻¹::Vector{Complex{T}}
-    plan::PT
-    iplan::IT
-    buf::Vector{Complex{T}}
-    rbuf::Vector{T}
-    n::Int
+    spectral::ST
 
-    function CirculantMass(M::MT, n::Integer; rtol = sqrt(eps(T)),
-            kernel = :reject) where {
-            T, MT <: AbstractMatrix{T}}
+    function CirculantMass(M::MT, n::Integer; rtol = sqrt(eps(_circulant_eltype(M))),
+            kernel = :reject) where {MT <: AbstractMatrix}
+        T = _circulant_eltype(M)
         size(M, 1) == n || throw(DimensionMismatch(
             "the mass matrix is $(size(M, 1))×$(size(M, 2)) but n = $(n)"))
         c = Vector{T}(M[:, 1])
@@ -506,34 +513,24 @@ struct CirculantMass{T, MT, PT, IT} <: MassOperator{T}
         # is from the circulant of `c`, which the eigenvalue cutoff below takes into account.
         defect = _check_circulant(M, c, Int(n), rtol)
 
-        # The plans are made UNALIGNED so that they accept any contiguous argument of element
-        # type `T` -- a view into a column of a matrix, in particular, whose alignment an
-        # aligned plan would reject at run time. At these sizes the difference is not
-        # measurable, and the alternative is a plan that works everywhere except where it is
-        # passed a view. An argument of any other stride or element type goes through `rbuf`;
-        # see `mass_solve!`.
-        #
-        # ESTIMATE has to be given explicitly alongside it. Passing UNALIGNED alone replaces
-        # the flags rather than adding to them, and FFTW's default rigor then measures --
-        # which OVERWRITES the array being planned for. That destroys `c` before the line
-        # below reads it, and the symptom is a mass matrix that appears singular at some
-        # sizes and not others.
-        #
-        # The forward plan is FFTW's method, called by `invoke`. Another package that defines
-        # `plan_rfft(::AbstractArray{<:Real}, ::RegionTypes)`, as FFTA does from 0.3.2, makes
-        # the plain call ambiguous whenever both are loaded. The inverse comes from the plan
-        # itself, through FFTW's `plan_inv`, so it never reaches the generic `plan_brfft`
-        # that the same package makes ambiguous; it keeps the flags and adds PRESERVE_INPUT,
-        # as FFTW's own `plan_irfft` does.
-        buf = Vector{Complex{T}}(undef, n ÷ 2 + 1)
-        plan = invoke(plan_rfft, Tuple{StridedArray{T}, Any}, c, (1,);
-            flags = FFTW.ESTIMATE | FFTW.UNALIGNED)
-        iplan = inv(plan)
-        ĉ⁻¹ = _reciprocal_eigenvalues(plan * c, Int(n), kernel, defect)
-
-        new{T, MT, typeof(plan), typeof(iplan)}(M, ĉ⁻¹, plan, iplan, buf,
-            Vector{T}(undef, n), Int(n))
+        ĉ⁻¹ = _reciprocal_eigenvalues(_rfft_plan(c) * c, Int(n), kernel, defect)
+        spectral = SpectralOperator(ĉ⁻¹, (Int(n),))
+        new{T, MT, typeof(spectral)}(M, spectral)
     end
+end
+
+# Whether FFTW transforms the matrices of element type `S`: a concrete real type whose `float`
+# is Float32 or Float64. An abstract `S`, such as `Any` or `Number`, fixes no type to compute
+# in, whatever the entries hold.
+_transforms(S::Type) = S <: Real && isconcretetype(S) && float(S) <: _FFTWReal
+
+# The element type a CirculantMass of `M` computes in. It refuses any other element type
+# before anything else reads `M`, the default `rtol` included.
+function _circulant_eltype(M::AbstractMatrix)
+    _transforms(eltype(M)) || throw(ArgumentError(
+        "CirculantMass transforms Float32 and Float64, not $(eltype(M)); a mass matrix " *
+        "of this element type takes a CyclicBandedMass"))
+    return float(eltype(M))
 end
 
 function CirculantMass(c::AbstractVector, n::Integer; kernel = :reject)
@@ -606,7 +603,7 @@ end
 #
 # The generic check: every entry against the first column. Quadratic, which for a dense
 # matrix is what the question costs.
-function _check_circulant(M::AbstractMatrix{T}, c::Vector{T}, n::Int, rtol) where {T}
+function _check_circulant(M::AbstractMatrix, c::Vector{T}, n::Int, rtol) where {T}
     tol = rtol * maximum(abs, c)
     rowsum = zeros(T, n)
     colmax = zero(T)
@@ -627,7 +624,7 @@ end
 # column, because there is no entry stored apart from the column. Skipping the check is not a
 # shortcut here but the reason the vector path is O(n): the generic method would probe all n²
 # positions through `getindex` and put the quadratic cost back.
-_check_circulant(::Circulant{T}, ::Vector{T}, ::Int, rtol) where {T} = zero(T)
+_check_circulant(::Circulant, ::Vector{T}, ::Int, rtol) where {T} = zero(T)
 
 # The sparse check visits only the stored entries. Within a column the row indices are
 # distinct and r = mod1(i-j+1, n) is a bijection on 1:n, so counting the stored entries whose
@@ -639,7 +636,7 @@ _check_circulant(::Circulant{T}, ::Vector{T}, ::Int, rtol) where {T} = zero(T)
 # The defect also counts the unstored positions. One holds `-cᵣ`, and the count guarantees
 # `|cᵣ| ≤ tol` there. Each row and each column meets every `r` once, so the unstored positions
 # of a row or a column add `small`, the sum of those `|cᵣ|`, less the `|cᵣ|` of its stored ones.
-function _check_circulant(M::SparseMatrixCSC{T}, c::Vector{T}, n::Int, rtol) where {T}
+function _check_circulant(M::SparseMatrixCSC, c::Vector{T}, n::Int, rtol) where {T}
     tol = rtol * maximum(abs, c)
     rows = rowvals(M)
     vals = nonzeros(M)
@@ -724,11 +721,10 @@ function mass_solve!(y::AbstractVector, op::FactorizedMass{T, MT, FT, :project},
     return y
 end
 
-# LAPACK's banded solve and FFTW's plans address their argument as contiguous memory. FFTW
-# refuses any other stride; the banded LAPACK wrapper does not check, so a stride-2 view
-# returns wrong values and writes into the parent entries the view skips. A non-contiguous
-# argument therefore goes through a buffer the operator owns, which keeps both solves
-# allocation-free on it, and a contiguous one goes straight through.
+# LAPACK's banded solve addresses its argument as contiguous memory. The banded LAPACK wrapper
+# does not check, so a stride-2 view returns wrong values and writes into the parent entries
+# the view skips. A non-contiguous argument therefore goes through a buffer the operator owns,
+# which keeps the solve allocation-free on it, and a contiguous one goes straight through.
 _contiguous(v::StridedVector) = stride(v, 1) == 1
 _contiguous(::AbstractVector) = false
 
@@ -786,27 +782,17 @@ function _solve!(op::CyclicBandedMass{T, MT, :project}, y) where {T, MT}
     return y
 end
 
-# The plans take only arrays of the operator's own element type, so an argument of another
-# one goes through `rbuf` as a strided one does. The broadcast into or out of `rbuf` would
-# expand a one-entry argument to length `n`, so both lengths are checked first.
-function mass_solve!(y::AbstractVector, op::CirculantMass{T}, x::AbstractVector) where {T}
-    length(x) == op.n || throw(DimensionMismatch(
-        "mass_solve!: x has length $(length(x)), expected $(op.n)"))
-    length(y) == op.n || throw(DimensionMismatch(
-        "mass_solve!: y has length $(length(y)), expected $(op.n)"))
-    if _contiguous(x) && eltype(x) === T
-        mul!(op.buf, op.plan, x)
-    else
-        op.rbuf .= x
-        mul!(op.buf, op.plan, op.rbuf)
-    end
-    op.buf .*= op.ĉ⁻¹
-    if _contiguous(y) && eltype(y) === T
-        mul!(y, op.iplan, op.buf)
-    else
-        y .= mul!(op.rbuf, op.iplan, op.buf)
-    end
-    return y
+# The spectral operator multiplies by the reciprocal eigenvalues. It takes a real argument of
+# any stride and of any element type that converts to `T`, and a complex one through its real
+# and imaginary parts, and it refuses a complex argument with a real result before it writes
+# anything. The lengths are checked here so that the message names the solve.
+function mass_solve!(y::AbstractVector, op::CirculantMass, x::AbstractVector)
+    n = size(op, 1)
+    length(x) == n || throw(DimensionMismatch(
+        "mass_solve!: x has length $(length(x)), expected $(n)"))
+    length(y) == n || throw(DimensionMismatch(
+        "mass_solve!: y has length $(length(y)), expected $(n)"))
+    return mul!(y, op.spectral, x)
 end
 
 function LinearAlgebra.ldiv!(y::AbstractVector, op::MassOperator, x::AbstractVector)
@@ -830,9 +816,10 @@ end
     mass_operator(M, basis; kernel = :reject)
 
 Build the [`MassOperator`](@ref) appropriate to `basis`: a [`CirculantMass`](@ref) for a
-periodic basis on a [`UniformMesh`](@ref), a [`CyclicBandedMass`](@ref) for a periodic basis
-on any other mesh, and a [`BandedMass`](@ref) for a bounded basis — clamped or recombined —
-whose mass matrix has no seam to wrap across.
+periodic basis on a [`UniformMesh`](@ref) where `float(eltype(M))` is `Float32` or `Float64`,
+a [`CyclicBandedMass`](@ref) for a periodic basis on any other mesh or of any other element
+type, and a [`BandedMass`](@ref) for a bounded basis — clamped or recombined — whose mass
+matrix has no seam to wrap across.
 
 `kernel = :project` passes the deflation on to whichever of the two periodic representations
 is chosen, so that a caller with a singular assembly says what it wants rather than which
@@ -861,8 +848,11 @@ function mass_operator(M::AbstractMatrix, ::AbstractBSplineBasis; kernel = :reje
 end
 
 function mass_operator(M::AbstractMatrix, b::PeriodicBSplineBasis; kernel = :reject)
-    mesh(b) isa UniformMesh ? CirculantMass(M, nbasis(b); kernel) :
-    CyclicBandedMass(M; kernel)
+    # Checked here, because CyclicBandedMass reads its size off `M` and knows no basis.
+    size(M, 1) == nbasis(b) || throw(DimensionMismatch(
+        "the mass matrix is $(size(M, 1))×$(size(M, 2)) but n = $(nbasis(b))"))
+    mesh(b) isa UniformMesh && _transforms(eltype(M)) ?
+    CirculantMass(M, nbasis(b); kernel) : CyclicBandedMass(M; kernel)
 end
 
 Base.@constprop :aggressive function mass_operator(M::AbstractMatrix, b::MSplineBasis;
@@ -882,7 +872,9 @@ end
 @doc raw"""
     mass_operator(c::AbstractVector, b::PeriodicBSplineBasis; kernel = :reject)
 
-Build the [`CirculantMass`](@ref) of the circulant matrix whose **first column** is `c`.
+Build the [`CirculantMass`](@ref) of the circulant matrix whose **first column** is `c`. Where
+`float(eltype(c))` is not `Float32` or `Float64`, the types FFTW transforms, build the
+[`CyclicBandedMass`](@ref) of the same circulant matrix, stored sparse, instead.
 
 This is the ``O(n)`` entry point for a caller that can describe its operator without
 materialising it. A periodic stiffness matrix shifted by the rank-one mean projector is the
@@ -890,20 +882,43 @@ case it exists for: ``S + \mathbb{1}\mathbb{1}^T/n`` is circulant like ``S``, wi
 column `S[:, 1] .+ inv(n)`, but forming it fills an ``O(n)`` sparse matrix into an ``O(n^2)``
 dense one.
 
+The ``O(n)`` holds for the [`CirculantMass`](@ref). The [`CyclicBandedMass`](@ref) stores the
+circulant with ``n`` entries per nonzero entry of `c`, and its factorisation has the cost of
+the cyclic half-bandwidth ``k`` of `c`, ``O(nk^2)`` with ``O(nk)`` storage. A column with no
+zero entry, such as the shifted one above, has ``k = n ÷ 2``.
+
 ```julia
 S = stiffness_matrix(SplineQuadrature(b))
-mass_operator(S[:, 1] .+ inv(size(S, 1)), b)      # O(n); the matrix form is O(n²)
+# a CirculantMass in Float32 or Float64: O(n), where the matrix form is O(n²)
+mass_operator(S[:, 1] .+ inv(size(S, 1)), b)
 ```
 
 Only a [`UniformMesh`](@ref) is accepted. A first column describes the whole matrix only when
 the matrix is circulant, and on any other mesh it is not — so this raises rather than falling
 through to [`CyclicBandedMass`](@ref), which would read the vector as something it is not.
 """
-function mass_operator(c::AbstractVector, b::PeriodicBSplineBasis; kernel = :reject)
+Base.@constprop :aggressive function mass_operator(
+        c::AbstractVector, b::PeriodicBSplineBasis;
+        kernel = :reject)
     mesh(b) isa UniformMesh || throw(ArgumentError(
         "a first column describes a mass matrix only when the matrix is circulant, which " *
         "needs a uniform mesh; this basis is on a $(nameof(typeof(mesh(b)))), where the " *
         "assembly is banded modulo N but not circulant. Pass the assembled matrix instead, " *
         "which takes the cyclic banded representation"))
-    CirculantMass(c, nbasis(b); kernel)
+    length(c) == nbasis(b) || throw(DimensionMismatch(
+        "the first column has length $(length(c)) but n = $(nbasis(b))"))
+    _transforms(eltype(c)) ? CirculantMass(c, nbasis(b); kernel) :
+    CyclicBandedMass(_sparse_circulant(c); kernel)
+end
+
+# The circulant of `c` with only the nonzero entries of `c` stored: `n` per nonzero entry, which
+# the sparse methods of the bandwidth, the scatter and the kernel check visit in place of all
+# `n²` positions of a `Circulant`.
+function _sparse_circulant(c::AbstractVector)
+    n = length(c)
+    r = findall(!iszero, c)
+    Is = [mod1(j + i - 1, n) for i in r for j in 1:n]
+    Js = [j for _ in r for j in 1:n]
+    Vs = [c[i] for i in r for _ in 1:n]
+    return sparse(Is, Js, Vs, n, n)
 end

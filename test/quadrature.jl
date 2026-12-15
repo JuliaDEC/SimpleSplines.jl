@@ -305,13 +305,24 @@ include("helpers/meshes.jl")
 
         # A sample wider than the quadrature's element type gets its own f ⊙ w product
         # instead of being narrowed into the shared buffer, which would be an InexactError
-        # here and a silent loss of precision for a BigFloat. Graded rather than uniform:
-        # the rfft plan of a CirculantMass takes a real argument only.
-        qc = SplineQuadrature(PeriodicBSplineBasis(GradedMesh(16, 2π), 3))
-        fc = cis.(quadrature_nodes(qc))
-        ûc = Vector{ComplexF64}(undef, nbasis(basis(qc)))
-        @test l2_projection!(ûc, qc, fc) ≈ l2_projection(qc, fc)
-        @test eltype(l2_projection(qc, fc)) == ComplexF64
+        # here and a silent loss of precision for a BigFloat. On a graded mesh the cyclic
+        # banded solve takes it, on a uniform one the circulant solve, through its real and
+        # imaginary parts.
+        for T in (Float32, Float64), mk in (GradedMesh, UniformMesh)
+
+            qc = SplineQuadrature(PeriodicBSplineBasis(mk(16, T(2π)), 3))
+            fc = cis.(quadrature_nodes(qc))
+            @test eltype(fc) === Complex{T}
+            ûc = Vector{Complex{T}}(undef, nbasis(basis(qc)))
+            @test l2_projection!(ûc, qc, fc) ≈ l2_projection(qc, fc)
+            û = l2_projection(qc, fc)
+            @test eltype(û) === Complex{T}
+            # the coefficients solve the mass system of the load vector, formed in Float64
+            M = Float64.(Matrix(mass_matrix(qc)))
+            Φ = Float64.(basis_values(qc))
+            g = Φ * (Float64.(quadrature_weights(qc)) .* ComplexF64.(fc))
+            @test norm(M * ComplexF64.(û) - g) / norm(g) < 8 * eps(T)
+        end
     end
 
     @testset "$(rpad("L2 projection converges at order p+1",76))" begin

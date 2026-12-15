@@ -234,9 +234,15 @@ that are not translates of anything.
 
 | basis | mesh | representation | a solve is |
 |:--|:--|:--|:--|
-| [`PeriodicBSplineBasis`](@ref) | [`UniformMesh`](@ref) | [`CirculantMass`](@ref) | two planned transforms and a pointwise multiplication, ``O(N\log N)``, no allocation |
-| [`PeriodicBSplineBasis`](@ref) | any other | [`CyclicBandedMass`](@ref) | a [`CyclicBandedLU`](@ref), ``O(Np)``, no allocation |
+| [`PeriodicBSplineBasis`](@ref), `Float32` or `Float64` | [`UniformMesh`](@ref) | [`CirculantMass`](@ref) | a [`SpectralOperator`](@ref): two planned transforms and a pointwise multiplication, ``O(N\log N)``, no allocation |
+| [`PeriodicBSplineBasis`](@ref), any other element type | [`UniformMesh`](@ref) | [`CyclicBandedMass`](@ref) | a [`CyclicBandedLU`](@ref), ``O(Np)``, no allocation for an `isbits` element type such as `Float16` |
+| [`PeriodicBSplineBasis`](@ref) | any other | [`CyclicBandedMass`](@ref) | a [`CyclicBandedLU`](@ref), ``O(Np)``, no allocation for an `isbits` element type |
 | bounded — clamped or recombined | any | [`BandedMass`](@ref) | a banded Cholesky, ``O(Np)``, no allocation |
+
+FFTW transforms `Float32` and `Float64` only, so a uniform periodic basis of another element
+type, such as `Float16` or `BigFloat`, takes the cyclic banded solve, as does a complex mass
+matrix. A [`CirculantMass`](@ref) solves a complex right-hand side through its real and
+imaginary parts.
 
 A matrix with the periodic pattern that is not symmetric positive definite, such as the
 complex ``\mathbb{M} + c\,\mathbb{V}`` of a Crank–Nicolson or Padé substep, is factorised by

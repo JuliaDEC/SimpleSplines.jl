@@ -7,6 +7,51 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### New Features
+
+- **`SpectralOperator(σ, dims)` is a Fourier multiplier on real fields of any dimension.** It
+  applies `y = F⁻¹(σ ⊙ F x)` with real transforms over every dimension, from a real or complex
+  symbol `σ` of `Float32` or `Float64` on the half spectrum of size
+  `(dims[1] ÷ 2 + 1, dims[2:end]...)`. `mul!(y, op, x)` takes an array of size `dims` or a
+  vector of length `prod(dims)`, of any stride and any real element type that converts to the
+  symbol's precision, and a complex `x` through its real and imaginary parts, without allocating;
+  `op * x` allocates the result. `size(op)` is `dims`, the size of the fields the operator maps,
+  as the size of an FFT plan is that of its input, and `size(op, d)` is its `d`-th entry, 1 beyond
+  the last dimension. `eltype(op)` is the real type the operator computes in, `Float32` or
+  `Float64`, whatever the element type of the symbol; `op * x` has that element type for a real
+  `x` and its complex counterpart for a complex one. It is exported, and it and both methods are
+  listed on the Library page. Every FFTW plan of the package is made by one helper beside it.
+- **A `CirculantMass` solves a complex right-hand side**, through its real and imaginary parts,
+  into a complex result, without allocating. It raised an `InexactError` (K15, whose
+  `ForwardDiff.Dual` half stays open). A complex right-hand side with a real result raises an
+  `ArgumentError` before anything is written.
+
+### Bug Fixes
+
+- **A `Float16` or `BigFloat` periodic basis on a `UniformMesh` gets a `SplineQuadrature`**
+  (K18). FFTW transforms `Float32` and `Float64` only, and the construction raised a
+  `MethodError` for `Float16` and "type BigFloat not supported" for `BigFloat`. `mass_operator`
+  now builds a `CyclicBandedMass` for a periodic basis on a `UniformMesh` whose
+  `float(eltype(M))` is not `Float32` or `Float64`, and so does its vector form, on a sparse
+  circulant that stores the nonzero entries of the column, `n` per nonzero entry, where a
+  `Circulant` of the column reads all `n²` positions. A complex matrix of a uniform mesh takes
+  it too.
+- **`mass_operator(M, b)` on a periodic B-spline basis refuses a matrix of another size than
+  `nbasis(b)`** with a `DimensionMismatch` that names both sizes, as `mass_operator(c, b)` does
+  for a column. On a basis whose mesh is not uniform, the matrix form built a
+  `CyclicBandedMass` of the size of the matrix without comparing it with the basis.
+- **`CirculantMass(M, n)` computes in `float(eltype(M))`**, as `FactorizedMass` does, so an
+  integer matrix builds a `CirculantMass{Float64}`; it raised a `MethodError` for `eps(Int64)`.
+  A `Float16`, `BigFloat` or complex matrix, or one of an abstract element type such as `Any` or
+  `Number`, raises an `ArgumentError` that names the element type and `CyclicBandedMass`, before
+  any transform is planned, where it raised a `MethodError` or FFTW's error.
+
+### Changed
+
+- **`CirculantMass` holds a `SpectralOperator`** built from its reciprocal eigenvalues, and has
+  three type parameters, `CirculantMass{T, MT, ST}`, where it had four, `{T, MT, PT, IT}`, with
+  its own plans and buffers. Code that writes `CirculantMass{T}` is unaffected.
+
 ### Repository and CI
 
 - **`test/quality/explicit_imports.jl` runs all seven checks of ExplicitImports.** Each check

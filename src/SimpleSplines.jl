@@ -62,6 +62,10 @@ export CyclicBandedLU
 
 include("cyclic_banded_lu.jl")
 
+export SpectralOperator
+
+include("spectral.jl")
+
 export MassOperator, CirculantMass, FactorizedMass, BandedMass, CyclicBandedMass
 export mass_operator, mass_solve!
 

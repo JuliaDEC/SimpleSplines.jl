@@ -8,6 +8,24 @@ using Test
 # a fixed seed, so that a failure on some random right-hand side is reproducible
 Random.seed!(0x2f7a91c4)
 
+# The normwise backward error of a computed solution `y` of `M y = x`, in the 2-norm, with the
+# residual formed in BigFloat so that it measures the solve and not the rounding of the product.
+function normwise_backward_error(M, y, x)
+    r = norm(big.(M) * big.(y) - big.(x))
+    return r / (opnorm(Float64.(Matrix(M))) * norm(big.(y)) + norm(big.(x)))
+end
+
+relative_residual(M, y, x) = norm(big.(M) * big.(y) - big.(x)) / norm(big.(x))
+
+# The bound on the relative residual of a solve. A solution with normwise backward error η has
+# relative residual at most η (κ + 1) to first order, with κ the 2-norm condition number of
+# `M`. The largest η measured over the solves this file bounds this way is 0.73 eps(T): the
+# transform solve of a degree-3 basis on 16 cells in Float32 and Float64, 2000 real, complex
+# and Float32 right-hand sides each; the cyclic banded solve of degree 1 and 3 on 32 cells in
+# Float16 (300) and BigFloat (30); and the 4×4 non-symmetric circulant in Float32 and Float64
+# (5000); on Julia 1.13.5, aarch64. Four times that, rounded up, is the factor 3.
+residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
+
 @testset "$(rpad("Mass Operator Tests",80))" begin
     @testset "$(rpad("the mesh decides the representation",76))" begin
         # a uniform mesh makes the basis functions translates of one cardinal spline, so M
@@ -306,7 +324,7 @@ Random.seed!(0x2f7a91c4)
                 PeriodicBSplineBasis(UniformMesh(16, a .. zero(T)), 3); nq = 5)
             op = mass_operator(q)
             @test op isa CirculantMass{T}
-            @test all(isfinite, op.ĉ⁻¹)
+            @test all(isfinite, op.spectral.σ)
             # the entries of the matrix are of the order of the cell width h, so a right-hand
             # side of that order gives a solution of order one
             b = fill(T(-a) / 16, 16)
@@ -788,8 +806,8 @@ Random.seed!(0x2f7a91c4)
                 @test (@allocated mass_solve!(y, op, x32)) == 0
             end
 
-            # the circulant solve broadcasts into and out of its buffer, which would expand a
-            # one-entry argument to length N; the length check refuses it instead
+            # the circulant solve copies into and out of its buffer, which a one-entry argument
+            # would fill in part; the length check refuses it instead
             if op isa CirculantMass
                 @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected" mass_solve!(
                     y, op, Float32[2])
@@ -801,6 +819,7 @@ Random.seed!(0x2f7a91c4)
         end
 
         # with n = 1, the one-entry result of the inverse transform would fill a longer result
+        # in part
         op1 = CirculantMass(ones(1, 1), 1)
         @test_throws r"^DimensionMismatch: mass_solve!: y has length 4, expected 1" mass_solve!(
             zeros(Float32, 4), op1, [2.0])
@@ -815,6 +834,204 @@ Random.seed!(0x2f7a91c4)
         @test Matrix(op) ≈ Matrix(mass_matrix(q))
         @test mass_matrix(op) === mass_matrix(q)
         @test_throws DimensionMismatch CirculantMass(Matrix(mass_matrix(q)), 15)
+    end
+
+    # `mass_solve!` through a function barrier whose arguments have concrete types, called once
+    # before the measurement
+    solve_allocations(y::Y, op::O, x::X) where {Y, O, X} = (mass_solve!(y, op, x);
+        @allocated mass_solve!(y, op, x))
+
+    @testset "$(rpad("a Float16 or BigFloat uniform periodic basis takes the cyclic banded solve",76))" begin
+        # FFTW transforms Float32 and Float64 only, so these element types take the
+        # representation of a non-uniform mesh.
+        for T in (Float16, BigFloat), p in (1, 3)
+
+            b = PeriodicBSplineBasis(UniformMesh(32, zero(T) .. one(T)), p)
+            q = SplineQuadrature(b)
+            op = mass_operator(q)
+            @test op isa CyclicBandedMass{T}
+            M = mass_matrix(q)
+            @test mass_operator(M, b) isa CyclicBandedMass{T}
+            x = T.(range(0.1, 1.6, length = 32))
+            y = op \ x
+            @test eltype(y) === T
+            @test relative_residual(M, y, x) < residual_bound(M, T)
+
+            # the stiffness matrix, with the constants deflated
+            S = stiffness_matrix(q)
+            ops = mass_operator(S, b; kernel = :project)
+            @test ops isa CyclicBandedMass{T}
+            ys = ops \ x
+            @test eltype(ys) === T
+            # The solution of the mean-free right-hand side, by its normwise backward error,
+            # which does not grow with the condition number of the minor that the deflation
+            # factorises, 130 to 414 here, where the relative residual does. For this
+            # right-hand side it is 0.22 to 0.44 eps(T) for degree 1 and 3 in Float16 and
+            # BigFloat (Julia 1.13.5, aarch64); four times the largest, rounded up, is 2 eps(T).
+            # A zero solution has backward error 1.
+            xm = big.(x) .- sum(big.(x)) / 32
+            @test normwise_backward_error(S, ys, xm) < 2 * eps(T)
+            # The residual cannot see a constant added to the solution, which `S` annihilates.
+            # The solve removes the constant component with a dot product of 32 terms in T,
+            # whose rounding leaves at most (32/2 + 1) eps(T) of it relative to the solution.
+            k = fill(1 / sqrt(big(32)), 32)
+            @test abs(dot(k, big.(ys))) / norm(big.(ys)) < (32 / 2 + 1) * eps(T)
+
+            # the vector form of a uniform mesh follows the same rule, and infers the
+            # representation of the default kernel mode
+            @test (@inferred mass_operator(Vector(M[:, 1]), b)) isa CyclicBandedMass{T}
+
+            # the column builds the circulant that `Circulant` indexes entry by entry, in both
+            # kernel modes; the perturbed column is not symmetric, so a transposed circulant
+            # fails the comparison
+            c = Vector(M[:, 1])
+            c[2] += c[2] / 8
+            @test isapprox(mass_operator(c, b) \ x,
+                CyclicBandedMass(SimpleSplines.Circulant(c)) \ x; rtol = 8 * eps(T))
+            s = Vector(S[:, 1])
+            @test isapprox(mass_operator(s, b; kernel = :project) \ x,
+                CyclicBandedMass(SimpleSplines.Circulant(s); kernel = :project) \ x;
+                rtol = 8 * eps(T))
+
+            # a column or a matrix of another size than the basis is refused before either
+            # representation is built
+            @test_throws r"^DimensionMismatch: the first column has length 31 but n = 32" mass_operator(
+                c[1:31], b)
+            @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
+                M[1:31, 1:31], b)
+
+            # the L2 projection of a sampled function
+            û = l2_projection(q, sinpi.(2 .* quadrature_nodes(q)))
+            @test eltype(û) === T
+            @test length(û) == 32
+
+            if T === Float16
+                yb = similar(x)
+                @test solve_allocations(yb, op, x) == 0
+            else
+                # the control: the helper sees the allocations of BigFloat arithmetic
+                @test solve_allocations(similar(x), op, x) > 0
+            end
+        end
+        # a Float32 and a Float64 basis still take the transform
+        for T in (Float32, Float64)
+            b = PeriodicBSplineBasis(UniformMesh(32, zero(T) .. one(T)), 3)
+            q = SplineQuadrature(b)
+            @test mass_operator(q) isa CirculantMass{T}
+            @test mass_operator(Vector(mass_matrix(q)[:, 1]), b) isa CirculantMass{T}
+        end
+        # the size is checked on a graded mesh too, where the matrix goes straight to the
+        # cyclic banded representation
+        bg = PeriodicBSplineBasis(GradedMesh(32, 1.0), 3)
+        Mg = mass_matrix(SplineQuadrature(bg))
+        @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
+            Mg[1:31, 1:31], bg)
+    end
+
+    @testset "$(rpad("CirculantMass refuses an element type FFTW does not transform",76))" begin
+        b = PeriodicBSplineBasis(UniformMesh(16, 0.0 .. 1.0), 3)
+        M = Matrix(mass_matrix(SplineQuadrature(b)))
+        @test_throws r"^ArgumentError: CirculantMass transforms Float32 and Float64, not Float16; .*CyclicBandedMass" CirculantMass(
+            Float16.(M), 16)
+        @test_throws r"^ArgumentError: CirculantMass transforms Float32 and Float64, not ComplexF64; .*CyclicBandedMass" CirculantMass(
+            complex(M), 16)
+        @test_throws r"^ArgumentError: CirculantMass transforms Float32 and Float64, not BigFloat; .*CyclicBandedMass" CirculantMass(
+            BigFloat.(M), 16)
+        @test_throws r"^ArgumentError: CirculantMass transforms Float32 and Float64, not ComplexF64; .*CyclicBandedMass" CirculantMass(
+            complex(M[:, 1]), 16)
+        # element types that are not concrete, whatever their entries hold
+        for S in (Any, Real, Number, Union{Float32, Float64})
+            pattern = Regex("^ArgumentError: CirculantMass transforms Float32 and Float64, " *
+                            "not \\Q$(S)\\E; .*CyclicBandedMass")
+            @test_throws pattern CirculantMass(Matrix{S}(M), 16)
+            @test_throws pattern CirculantMass(Matrix{S}(M), 16; rtol = 1e-8)
+            @test_throws pattern CirculantMass(Vector{S}(M[:, 1]), 16)
+        end
+        # a concrete element type that is not a number
+        @test_throws r"^ArgumentError: CirculantMass transforms Float32 and Float64, not Char; .*CyclicBandedMass" CirculantMass(
+            fill('a', 16, 16), 16)
+        # a complex matrix of a uniform mesh takes the cyclic banded representation
+        @test mass_operator(complex(M), b) isa CyclicBandedMass{ComplexF64}
+
+        # an integer matrix computes in Float64, as `FactorizedMass` does
+        Mi = round.(Int, 10^6 .* M)
+        opi = CirculantMass(Mi, 16)
+        @test opi isa CirculantMass{Float64}
+        x = randn(16)
+        @test eltype(opi \ x) === Float64
+        @test eltype(opi \ Float32.(x)) === Float64
+        @test relative_residual(Mi, opi \ x, x) < residual_bound(Mi, Float64)
+        @test CirculantMass(Mi[:, 1], 16) isa CirculantMass{Float64}
+    end
+
+    @testset "$(rpad("a CirculantMass solves real, strided and complex arguments",76))" begin
+        for T in (Float32, Float64)
+            b = PeriodicBSplineBasis(UniformMesh(16, zero(T) .. one(T)), 3)
+            q = SplineQuadrature(b)
+            op = mass_operator(q)
+            @test op isa CirculantMass{T}
+            M = mass_matrix(q)
+            relres(y, x) = relative_residual(M, y, x)
+            bound = residual_bound(M, T)
+
+            # a real argument and result
+            x = T.(randn(16))
+            y = op \ x
+            @test eltype(y) === T
+            @test relres(y, x) < bound
+            @test solve_allocations(similar(x), op, x) == 0
+
+            # a stride-2 argument and result
+            xs = view(fill(T(7), 32), 1:2:32)
+            xs .= x
+            ys = view(fill(T(7), 32), 1:2:32)
+            mass_solve!(ys, op, xs)
+            @test relres(ys, x) < bound
+            @test all(==(T(7)), parent(ys)[2:2:end])
+            @test solve_allocations(ys, op, xs) == 0
+
+            # a Float32 argument of a Float64 operator
+            if T === Float64
+                x32 = Float32.(randn(16))
+                y = zeros(16)
+                mass_solve!(y, op, x32)
+                @test relres(y, x32) < bound
+                @test solve_allocations(y, op, x32) == 0
+            end
+
+            # a complex argument, solved through its real and imaginary parts
+            xc = Complex{T}.(randn(16), randn(16))
+            yc = op \ xc
+            @test eltype(yc) === Complex{T}
+            @test isapprox(yc, op \ real(xc) + im * (op \ imag(xc)); rtol = 8 * eps(T))
+            @test relres(yc, xc) < bound
+            @test solve_allocations(similar(xc), op, xc) == 0
+
+            # aliased, in either path
+            @test isapprox(ldiv!(op, copy(x)), op \ x; rtol = 8 * eps(T))
+            @test isapprox(ldiv!(op, copy(xc)), op \ xc; rtol = 8 * eps(T))
+
+            # a complex argument with a real result is refused before anything is written
+            yr = fill(T(7), 16)
+            @test_throws r"^ArgumentError: SpectralOperator: a complex argument needs a complex result" mass_solve!(
+                yr, op, xc)
+            @test all(==(T(7)), yr)
+        end
+    end
+
+    @testset "$(rpad("a non-symmetric circulant matrix is solved through complex eigenvalues",76))" begin
+        for T in (Float32, Float64)
+            c = T[2, 1, 0, 0.5]
+            op = CirculantMass(c, 4)
+            @test op isa CirculantMass{T}
+            C = Matrix(SimpleSplines.Circulant(c))
+            @test C != transpose(C)
+            for x in (T[1, 2, 3, 4], T.(randn(4)))
+                y = op \ x
+                @test eltype(y) === T
+                @test relative_residual(C, y, x) < residual_bound(C, T)
+            end
+        end
     end
 
     @testset "$(rpad("a first column describes the matrix, and indexes like it",76))" begin

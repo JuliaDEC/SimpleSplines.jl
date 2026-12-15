@@ -73,6 +73,47 @@ if isdefined(JET, :JET_AVAILABLE) ? JET.JET_AVAILABLE : JET.JET_LOADABLE
     @test isempty(JET.get_reports(JET.report_opt(mass_solve!,
         (S2, typeof(opc), Vector{Float64}); target_modules = (SimpleSplines,))))
 
+    # test/mass.jl: mass_solve! on a circulant operator of either precision with a real, a
+    # stride-2, a Float32 and a complex argument, and on the cyclic banded operator of a
+    # Float16 uniform periodic basis
+    for T in (Float32, Float64)
+        opT = mass_operator(SplineQuadrature(PeriodicBSplineBasis(
+            UniformMesh(16, zero(T) .. one(T)), 3)))
+        ST = typeof(view(zeros(T, 4), 1:2:4))
+        for (Y, X) in ((Vector{T}, Vector{T}), (ST, ST), (Vector{T}, Vector{Float32}),
+            (Vector{Complex{T}}, Vector{Complex{T}}))
+            @test isempty(JET.get_reports(JET.report_opt(mass_solve!,
+                (Y, typeof(opT), X); target_modules = (SimpleSplines,))))
+        end
+    end
+    op16 = mass_operator(SplineQuadrature(PeriodicBSplineBasis(
+        UniformMesh(32, Float16(0) .. Float16(1)), 3)))
+    @test isempty(JET.get_reports(JET.report_opt(mass_solve!,
+        (Vector{Float16}, typeof(op16), Vector{Float16}); target_modules = (SimpleSplines,))))
+
+    # test/spectral.jl: mul! on a spectral operator of either precision, in one and three
+    # dimensions, with a real and a complex symbol, at each argument type that the
+    # dense-reference testset passes
+    for T in (Float32, Float64), dims in ((16,), (4, 3, 5)),
+        S in (T, Complex{T})
+        N = length(dims)
+        opS = SpectralOperator(ones(S, dims[1] ÷ 2 + 1, Base.tail(dims)...), dims)
+        A = Array{T, N}
+        V = Vector{T}
+        SV = typeof(view(zeros(T, 4), 1:2:4))
+        SA = typeof(view(zeros(T, ntuple(_ -> 4, N)...), 1:2:4,
+            ntuple(_ -> Colon(), N - 1)...))
+        AO = Array{T === Float32 ? Float64 : Float32, N}
+        AC = Array{Complex{T}, N}
+        VC = Vector{Complex{T}}
+        AI = Array{Int, N}
+        for (Y, X) in ((A, A), (V, V), (A, V), (V, A), (SV, SV), (A, SA), (A, AI), (A, AO),
+            (AC, AC), (VC, VC), (AC, A))
+            @test isempty(JET.get_reports(JET.report_opt(mul!,
+                (Y, typeof(opS), X); target_modules = (SimpleSplines,))))
+        end
+    end
+
     # test/integration/workspaces.jl: the caller-held buffers and workspaces, on a periodic ×
     # clamped product, whose axes differ in type
     m8 = UniformMesh(8, 0 .. 1)
