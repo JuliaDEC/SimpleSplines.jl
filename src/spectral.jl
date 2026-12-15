@@ -24,7 +24,8 @@ the operator.
 `dims`, or are vectors of length `prod(dims)`, read in column-major order. `x` may have any real
 element type that converts to `T`, and `op * x` of a real `x` has element type `T`. A complex
 `x` is applied through its real and imaginary parts, into a complex result; a complex `x` with a
-real `y` raises an `ArgumentError`. `y` and `x` may alias. A refused call writes nothing.
+real `y` raises an `ArgumentError`. `y` and `x` may alias. A call that raises a
+`DimensionMismatch` or an `ArgumentError` writes nothing.
 
 The plans are made once, at construction, and the operator holds the spectral buffer and two
 real buffers. An argument that is strided like an `Array` of size `dims` and has element type
