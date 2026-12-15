@@ -16,7 +16,9 @@ has a Hermitian spectrum, so the transform keeps its half spectrum, and `σ` is 
 array of size `(dims[1] ÷ 2 + 1, dims[2:end]...)`, in the frequency order of FFTW's `rfft`. Its
 element type is `T` or `Complex{T}`; the operator computes in `T`. For a symbol in host memory
 `T` is `Float32` or `Float64`, the types FFTW transforms; for a symbol on a device it is a type
-that the device's FFT transforms, such as `Float32` or `Float16` on Metal. A complex symbol is
+that the device's FFT transforms, such as `Float32` or `Float16` on Metal. The transforms
+compute in `T`, and the forward one sums the field, so in `Float16` a field whose entries sum to
+more than `floatmax(Float16) = 65504` in magnitude gives non-finite values. A complex symbol is
 meant to be the transform of a real kernel, which is Hermitian on the full spectrum: then the
 half spectrum loses nothing. The
 constructor copies `σ`, into an `Array` for a symbol in host memory and into a new array of its
@@ -29,7 +31,9 @@ of one is on the device too, and every other array is in host memory. A symbol o
 keeps the operator on that device:
 its symbol and buffers are arrays of the symbol's type, its plans come from the device's
 `plan_rfft` through AbstractFFTs, and `mul!` runs as transforms and broadcasts on the device,
-without scalar indexing. Arrays are never moved between host and device: a device operator
+without scalar indexing. Where `dims[1]` is 1 the plans are the device's complex `plan_fft!`,
+in place on the spectral buffer, because the inverse real plan of Metal.jl 1.13 writes zeros on
+an axis of length 1. Arrays are never moved between host and device: a device operator
 takes arrays of its symbol's type, and views and reshapes of them, a host operator takes arrays
 in host memory, and any other `x` or `y` raises an `ArgumentError`.
 
@@ -44,8 +48,8 @@ The plans are made once, at construction, and the operator holds the spectral bu
 real buffers. On the host, an argument that is strided like an `Array` of size `dims` and has
 element type `T` goes to the plans directly; any other one is copied through a real buffer.
 `mul!` on the host therefore allocates nothing. On a device, only an array of the buffers' type
-goes to the plans directly, and every other argument, a view among them, is copied through a
-real buffer. The buffers are fields, so one operator is not to be shared between threads.
+goes to the plans directly, or into the spectral buffer where `dims[1]` is 1, and every other
+argument, a view among them, is copied through a real buffer. The buffers are fields, so one operator is not to be shared between threads.
 
 ```jldoctest
 julia> σ = [1.0, 0.5, 0.25, 0.5, 1.0];   # the half spectrum of 8 points
@@ -71,7 +75,7 @@ struct SpectralOperator{T <: AbstractFloat, N, S <: Union{T, Complex{T}}, PT, IT
         device = _on_device(σ)
         if device
             # the backend refuses the floating-point types it does not transform
-            isconcretetype(S) && S <: Union{AbstractFloat, Complex{<:AbstractFloat}} ||
+            S <: Union{AbstractFloat, Complex{<:AbstractFloat}} ||
                 throw(ArgumentError(
                     "SpectralOperator needs a floating-point symbol; the symbol has element " *
                     "type $(S)"))
@@ -88,10 +92,14 @@ struct SpectralOperator{T <: AbstractFloat, N, S <: Union{T, Complex{T}}, PT, IT
         T = real(S)
         if device
             re = similar(σ, T, dims)
-            plan = plan_rfft(re, 1:N)
             symbol = copyto!(similar(σ, S, half), σ)
             buf = similar(σ, Complex{T}, half)
             imbuf = similar(σ, T, dims)
+            # Metal.jl 1.13's inverse real plan writes zeros where its first axis has length 1.
+            # The half spectrum of such dims is `dims` itself, so the operator transforms in
+            # place on `buf` through a complex plan instead; this branch can go once Metal.jl
+            # is fixed.
+            plan = dims[1] == 1 ? plan_fft!(buf, 1:N) : plan_rfft(re, 1:N)
         else
             re = Array{T, N}(undef, dims)
             plan = _rfft_plan(re)
@@ -119,8 +127,9 @@ end
 _on_device(a::AbstractArray) = _arraytype(a) !== :Array
 
 # The one place the package plans a transform in host memory; a device operator takes its plan
-# from the device's `plan_rfft`. The plans are UNALIGNED so that they accept any
-# argument strided like the array they are made for -- a view into a column of a matrix, in
+# from the device's `plan_rfft`, or from its `plan_fft!` where `dims[1]` is 1. The plans are
+# UNALIGNED so that they accept any argument strided like the array they are made for -- a view
+# into a column of a matrix, in
 # particular, whose alignment an aligned plan would reject at run time.
 #
 # ESTIMATE has to be given explicitly alongside it. Passing UNALIGNED alone replaces the flags
@@ -168,6 +177,15 @@ end
 # the forward transform of `x`, the multiplication by the symbol, and the inverse transform
 # into `y`
 function _multiply!(y, op::SpectralOperator, x)
+    if eltype(op.plan) <: Complex
+        # the complex plan in place on `buf` of a device operator whose first dimension is 1,
+        # made for Metal.jl 1.13's inverse real plan, which writes zeros on such an axis
+        op.buf .= x
+        mul!(op.buf, op.plan, op.buf)
+        op.buf .*= op.σ
+        mul!(op.buf, op.iplan, op.buf)
+        return y .= real.(op.buf)
+    end
     mul!(op.buf, op.plan, x)
     op.buf .*= op.σ
     return mul!(y, op.iplan, op.buf)

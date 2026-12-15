@@ -12,7 +12,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`SpectralOperator(σ, dims)` takes a symbol on a device**, such as an `MtlArray` or a
   `CuArray`, and then runs on that device. The symbol is copied into a new array of its own type,
   the buffers are arrays of that type, the plans come from the device's `plan_rfft` through
-  AbstractFFTs, and `mul!` runs as transforms and broadcasts, without scalar indexing. The
+  AbstractFFTs, and `mul!` runs as transforms and broadcasts, without scalar indexing. Where the
+  first dimension is 1 the plans are the device's complex `plan_fft!`, in place, because the
+  inverse real plan of Metal.jl 1.13 writes zeros on an axis of length 1. The
   element types are those that the device transforms, so a `Float16` `MtlArray` symbol builds;
   a symbol in host memory keeps the FFTW planning and the `Float32` and `Float64` of before.
   An array is on a device when the array at the end of its `parent` chain is a

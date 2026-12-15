@@ -13,6 +13,18 @@
 - **kind:** upstream
 - **found:** 2026-09-28
 
+### K22 · Metal.jl's inverse real plan writes zeros on a first axis of length 1
+
+- **location:** `src/spectral.jl` `plan = dims[1] == 1 ?`
+- **evidence:** in Metal.jl 1.13.0, with `a` a `Float32` `MtlArray` of one element,
+  `mul!(c, inv(plan_rfft(a, 1:1)), b)` with `b = ComplexF32[3+0im]` gives `c == Float32[0.0]`,
+  where the inverse is `Float32[3.0]`; `inv(p) * (p * x)` with `p = plan_rfft(x, 1:1)` and
+  `x = Float32[3.0]` gives `Float32[0.0]` too. `SpectralOperator` works around it on a device:
+  where `dims[1]` is 1 it plans the device's complex `plan_fft!` in place on its spectral buffer,
+  and the branch can go once Metal.jl is fixed.
+- **kind:** upstream
+- **found:** 2026-12-15
+
 ## This package
 
 ### K9 · `evaluate!` on a `TensorProductBasis` takes buffers of one type only

@@ -37,7 +37,8 @@ function test_spectral_device(todevice, Ts)
     Random.seed!(0x5d3c0b17)
 
     @testset "$(rpad("against the operator on an Array",76))" begin
-        for T in Ts, dims in ((16,), (15,), (8, 6), (4, 3, 5)), kind in (:real, :complex)
+        for T in Ts, dims in ((16,), (15,), (8, 6), (4, 3, 5), (1,), (1, 6)),
+            kind in (:real, :complex)
             R = T === Float16 ? Float32 : T
             σ = kind === :real ? device_real_symbol(T, dims) :
                 device_complex_symbol(T, dims)
