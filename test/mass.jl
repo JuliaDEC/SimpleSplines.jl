@@ -857,6 +857,25 @@ Random.seed!(0x2f7a91c4)
             # representation of the default kernel mode
             @test (@inferred mass_operator(Vector(M[:, 1]), b)) isa CyclicBandedMass{T}
 
+            # the column builds the circulant that `Circulant` indexes entry by entry, in both
+            # kernel modes; the perturbed column is not symmetric, so a transposed circulant
+            # fails the comparison
+            c = Vector(M[:, 1])
+            c[2] += c[2] / 8
+            @test isapprox(mass_operator(c, b) \ x,
+                CyclicBandedMass(SimpleSplines.Circulant(c)) \ x; rtol = 8 * eps(T))
+            s = Vector(S[:, 1])
+            @test isapprox(mass_operator(s, b; kernel = :project) \ x,
+                CyclicBandedMass(SimpleSplines.Circulant(s); kernel = :project) \ x;
+                rtol = 8 * eps(T))
+
+            # a column or a matrix of another size than the basis is refused before either
+            # representation is built
+            @test_throws r"^DimensionMismatch: the first column has length 31 but n = 32" mass_operator(
+                c[1:31], b)
+            @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
+                M[1:31, 1:31], b)
+
             # the L2 projection of a sampled function
             û = l2_projection(q, sinpi.(2 .* quadrature_nodes(q)))
             @test eltype(û) === T
@@ -877,6 +896,12 @@ Random.seed!(0x2f7a91c4)
             @test mass_operator(q) isa CirculantMass{T}
             @test mass_operator(Vector(mass_matrix(q)[:, 1]), b) isa CirculantMass{T}
         end
+        # the size is checked on a graded mesh too, where the matrix goes straight to the
+        # cyclic banded representation
+        bg = PeriodicBSplineBasis(GradedMesh(32, 1.0), 3)
+        Mg = mass_matrix(SplineQuadrature(bg))
+        @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
+            Mg[1:31, 1:31], bg)
     end
 
     @testset "$(rpad("CirculantMass refuses an element type FFTW does not transform",76))" begin

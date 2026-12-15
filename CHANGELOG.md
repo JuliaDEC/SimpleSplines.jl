@@ -28,8 +28,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (K18). FFTW transforms `Float32` and `Float64` only, and the construction raised a
   `MethodError` for `Float16` and "type BigFloat not supported" for `BigFloat`. `mass_operator`
   now builds a `CyclicBandedMass` for a periodic basis on a `UniformMesh` whose
-  `float(eltype(M))` is not `Float32` or `Float64`, and so does its vector form, on the
-  `Circulant` of the column. A complex matrix of a uniform mesh takes it too.
+  `float(eltype(M))` is not `Float32` or `Float64`, and so does its vector form, on a sparse
+  circulant that stores the nonzero entries of the column, `n` per nonzero entry, where a
+  `Circulant` of the column reads all `n²` positions. A complex matrix of a uniform mesh takes
+  it too.
+- **`mass_operator(M, b)` on a periodic B-spline basis refuses a matrix of another size than
+  `nbasis(b)`** with a `DimensionMismatch` that names both sizes, as `mass_operator(c, b)` does
+  for a column. On a basis whose mesh is not uniform, the matrix form built a
+  `CyclicBandedMass` of the size of the matrix without comparing it with the basis.
 - **`CirculantMass(M, n)` computes in `float(eltype(M))`**, as `FactorizedMass` does, so an
   integer matrix builds a `CirculantMass{Float64}`; it raised a `MethodError` for `eps(Int64)`.
   A `Float16`, `BigFloat` or complex matrix, or one of an abstract element type such as `Any` or

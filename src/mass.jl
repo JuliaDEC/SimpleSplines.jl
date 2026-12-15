@@ -848,6 +848,9 @@ function mass_operator(M::AbstractMatrix, ::AbstractBSplineBasis; kernel = :reje
 end
 
 function mass_operator(M::AbstractMatrix, b::PeriodicBSplineBasis; kernel = :reject)
+    # Checked here, because CyclicBandedMass reads its size off `M` and knows no basis.
+    size(M, 1) == nbasis(b) || throw(DimensionMismatch(
+        "the mass matrix is $(size(M, 1))×$(size(M, 2)) but n = $(nbasis(b))"))
     mesh(b) isa UniformMesh && _transforms(eltype(M)) ?
     CirculantMass(M, nbasis(b); kernel) : CyclicBandedMass(M; kernel)
 end
@@ -871,13 +874,18 @@ end
 
 Build the [`CirculantMass`](@ref) of the circulant matrix whose **first column** is `c`. Where
 `float(eltype(c))` is not `Float32` or `Float64`, the types FFTW transforms, build the
-[`CyclicBandedMass`](@ref) of [`Circulant`](@ref)`(c)` instead.
+[`CyclicBandedMass`](@ref) of the same circulant matrix, stored sparse, instead.
 
 This is the ``O(n)`` entry point for a caller that can describe its operator without
 materialising it. A periodic stiffness matrix shifted by the rank-one mean projector is the
 case it exists for: ``S + \mathbb{1}\mathbb{1}^T/n`` is circulant like ``S``, with first
 column `S[:, 1] .+ inv(n)`, but forming it fills an ``O(n)`` sparse matrix into an ``O(n^2)``
 dense one.
+
+The ``O(n)`` holds for the [`CirculantMass`](@ref). The [`CyclicBandedMass`](@ref) stores the
+circulant with ``n`` entries per nonzero entry of `c`, and its factorisation has the cost of
+the cyclic half-bandwidth ``k`` of `c`, ``O(nk^2)`` with ``O(nk)`` storage. A column with no
+zero entry, such as the shifted one above, has ``k = n ÷ 2``.
 
 ```julia
 S = stiffness_matrix(SplineQuadrature(b))
@@ -896,6 +904,20 @@ Base.@constprop :aggressive function mass_operator(
         "needs a uniform mesh; this basis is on a $(nameof(typeof(mesh(b)))), where the " *
         "assembly is banded modulo N but not circulant. Pass the assembled matrix instead, " *
         "which takes the cyclic banded representation"))
+    length(c) == nbasis(b) || throw(DimensionMismatch(
+        "the first column has length $(length(c)) but n = $(nbasis(b))"))
     _transforms(eltype(c)) ? CirculantMass(c, nbasis(b); kernel) :
-    CyclicBandedMass(Circulant(c); kernel)
+    CyclicBandedMass(_sparse_circulant(c); kernel)
+end
+
+# The circulant of `c` with only the nonzero entries of `c` stored: `n` per nonzero entry, which
+# the sparse methods of the bandwidth, the scatter and the kernel check visit in place of all
+# `n²` positions of a `Circulant`.
+function _sparse_circulant(c::AbstractVector)
+    n = length(c)
+    r = findall(!iszero, c)
+    Is = [mod1(j + i - 1, n) for i in r for j in 1:n]
+    Js = [j for _ in r for j in 1:n]
+    Vs = [c[i] for i in r for _ in 1:n]
+    return sparse(Is, Js, Vs, n, n)
 end

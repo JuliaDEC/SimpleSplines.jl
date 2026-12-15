@@ -165,3 +165,15 @@
   its own plans do on `main`.
 - **kind:** found late
 - **found:** 2026-12-15, by a critic of the branch that adds `SpectralOperator`
+
+### K21 · `mass_operator` on a periodic `MSplineBasis` of a non-uniform mesh does not compare the matrix size with the basis
+
+- **location:** `src/mass.jl` `b::MSplineBasis;`
+- **evidence:** the method sends a periodic `MSplineBasis` on a non-uniform mesh to
+  `CyclicBandedMass` before the size check of the `PeriodicBSplineBasis` method. With
+  `bm = MSplineBasis(PeriodicBSplineBasis(GradedMesh(16, 1.0), 3))` and
+  `Mm = mass_matrix(SplineQuadrature(bm))`, `mass_operator(Mm[1:15, 1:15], bm)` returns a
+  15×15 `CyclicBandedMass`; with `kernel = :project` it raises "the kernel vector has length 16,
+  expected 15". The `PeriodicBSplineBasis` method raises "the mass matrix is 15×15 but n = 16".
+- **kind:** defect
+- **found:** #63

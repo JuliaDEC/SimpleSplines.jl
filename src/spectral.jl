@@ -71,8 +71,7 @@ end
 
 # The one place the package plans a transform. The plans are UNALIGNED so that they accept any
 # argument strided like the array they are made for -- a view into a column of a matrix, in
-# particular, whose alignment an aligned plan would reject at run time. At these sizes the
-# difference is not measurable.
+# particular, whose alignment an aligned plan would reject at run time.
 #
 # ESTIMATE has to be given explicitly alongside it. Passing UNALIGNED alone replaces the flags
 # rather than adding to them, and FFTW's default rigor then measures -- which OVERWRITES the

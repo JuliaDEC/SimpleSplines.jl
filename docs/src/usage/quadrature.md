@@ -236,7 +236,7 @@ that are not translates of anything.
 |:--|:--|:--|:--|
 | [`PeriodicBSplineBasis`](@ref), `Float32` or `Float64` | [`UniformMesh`](@ref) | [`CirculantMass`](@ref) | a [`SpectralOperator`](@ref): two planned transforms and a pointwise multiplication, ``O(N\log N)``, no allocation |
 | [`PeriodicBSplineBasis`](@ref), any other element type | [`UniformMesh`](@ref) | [`CyclicBandedMass`](@ref) | a [`CyclicBandedLU`](@ref), ``O(Np)``, no allocation for an `isbits` element type such as `Float16` |
-| [`PeriodicBSplineBasis`](@ref) | any other | [`CyclicBandedMass`](@ref) | a [`CyclicBandedLU`](@ref), ``O(Np)``, no allocation |
+| [`PeriodicBSplineBasis`](@ref) | any other | [`CyclicBandedMass`](@ref) | a [`CyclicBandedLU`](@ref), ``O(Np)``, no allocation for an `isbits` element type |
 | bounded — clamped or recombined | any | [`BandedMass`](@ref) | a banded Cholesky, ``O(Np)``, no allocation |
 
 FFTW transforms `Float32` and `Float64` only, so a uniform periodic basis of another element
