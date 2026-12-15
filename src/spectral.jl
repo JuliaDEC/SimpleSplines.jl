@@ -201,9 +201,21 @@ function LinearAlgebra.mul!(y::AbstractArray, op::SpectralOperator, x::AbstractA
             end
         end
     elseif _direct(op, y)
-        _multiply!(y, op, _direct(op, x) ? x : copyto!(op.re, x))
+        # Each branch calls `_multiply!` on `x` or on the buffer by itself: one value that is
+        # either a view or the buffer would have a `Union` type, and a view in it is boxed on
+        # the heap.
+        if _direct(op, x)
+            _multiply!(y, op, x)
+        else
+            _multiply!(y, op, copyto!(op.re, x))
+        end
     else
-        copyto!(y, _multiply!(op.re, op, _direct(op, x) ? x : copyto!(op.re, x)))
+        if _direct(op, x)
+            _multiply!(op.re, op, x)
+        else
+            _multiply!(op.re, op, copyto!(op.re, x))
+        end
+        copyto!(y, op.re)
     end
     return y
 end

@@ -244,4 +244,32 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
             view(yv, :), op, vec(complex.(x, x)))
         @test all(==(7.0), yv)
     end
+
+    @testset "$(rpad("contiguous views allocate nothing",76))" begin
+        # `f(y, op, x)` through a function barrier whose arguments have concrete types, called
+        # once before the measurement
+        function alloc(f::F, y::Y, op::O, x::X) where {F, Y, O, X}
+            f(y, op, x)
+            return @allocated f(y, op, x)
+        end
+        for T in (Float32, Float64)
+            op = SpectralOperator(real_symbol(T, (16,)), (16,))
+            op2 = SpectralOperator(real_symbol(T, (8, 6)), (8, 6))
+            cases = ((view(zeros(T, 20), 3:18), op, view(T.(rand(20)), 2:17)),
+                (zeros(T, 16), op, view(T.(rand(20)), 2:17)),
+                (view(zeros(T, 8, 8), :, 2:7), op2, view(T.(rand(8, 8)), :, 2:7)),
+                # a result that goes through the buffer, beside an argument that does not
+                (view(zeros(T, 32), 1:2:32), op, view(T.(rand(20)), 2:17)),
+                (zeros(T, 48), op2, view(T.(rand(8, 8)), :, 2:7)))
+            for (y, o, x) in cases
+                @test alloc(mul!, y, o, x) == 0
+                # the result against the operator on a copy of `x`, at the bound of the first
+                # testset
+                N = length(x)
+                @test eltype(y) === T
+                @test norm(vec(y) - vec(o * collect(x))) ≤
+                      SPECTRAL_ERROR * log2(2 * N) * eps(T) * maximum(abs, o.σ) * norm(x)
+            end
+        end
+    end
 end

@@ -29,6 +29,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Metal` workflow, and `test/ci-groups.toml` names that workflow, so that branch protection
   can require its jobs.
 
+### Bug Fixes
+
+- **`mul!` of a `SpectralOperator` on the host allocates nothing for a contiguous view either.**
+  In 0.7.0 a view that went to the plans directly shared one value with the real buffer, whose
+  type was a `Union`, and the view was boxed on every call: 48 bytes for a view of a vector and
+  64 bytes for a block of columns of a matrix.
+
 ## [0.7.0] — 2026-12-15
 
 ### Breaking Changes
