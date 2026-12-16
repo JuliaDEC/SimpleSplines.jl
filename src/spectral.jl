@@ -20,22 +20,20 @@ that the device's FFT transforms, such as `Float32` or `Float16` on Metal. The t
 compute in `T`, and the forward one sums the field, so in `Float16` a field whose entries sum to
 more than `floatmax(Float16) = 65504` in magnitude gives non-finite values. A complex symbol is
 meant to be the transform of a real kernel, which is Hermitian on the full spectrum: then the
-half spectrum loses nothing. The
-constructor copies `σ`, into an `Array` for a symbol in host memory and into a new array of its
-own type for a symbol on a device, so a later change of the caller's array does not change the
-operator.
+half spectrum loses nothing. The constructor copies `σ`, into an `Array` for a symbol in host
+memory and into a new array of its own type for a symbol on a device, so a later change of the
+caller's array does not change the operator.
 
 An array is on a device when the array at the end of its `parent` chain is an
 `AbstractGPUArray` of GPUArraysCore, such as an `MtlArray` or a `CuArray`; a view or a reshape
 of one is on the device too, and every other array is in host memory. A symbol on a device
-keeps the operator on that device:
-its symbol and buffers are arrays of the symbol's type, its plans come from the device's
-`plan_rfft` through AbstractFFTs, and `mul!` runs as transforms and broadcasts on the device,
-without scalar indexing. Where `dims[1]` is 1 the plans are the device's complex `plan_fft!`,
-in place on the spectral buffer, because the inverse real plan of Metal.jl 1.13 writes zeros on
-an axis of length 1. Arrays are never moved between host and device: a device operator
-takes arrays of its symbol's type, and views and reshapes of them, a host operator takes arrays
-in host memory, and any other `x` or `y` raises an `ArgumentError`.
+keeps the operator on that device: its symbol and buffers are arrays of the symbol's type, its
+plans come from the device's `plan_rfft` through AbstractFFTs, and `mul!` runs as transforms
+and broadcasts on the device, without scalar indexing. Where `dims[1]` is 1 the plans are the
+device's complex `plan_fft!`, in place on the spectral buffer, because the inverse real plan of
+Metal.jl 1.13 writes zeros on an axis of length 1. Arrays are never moved between host and
+device: a device operator takes arrays of its symbol's type, and views and reshapes of them; a
+host operator takes arrays in host memory; and any other `x` or `y` raises an `ArgumentError`.
 
 `mul!(y, op, x)` applies the operator, and `op * x` allocates the result. `x` and `y` have size
 `dims`, or are vectors of length `prod(dims)`, read in column-major order. `x` may have any real
@@ -49,7 +47,8 @@ real buffers. On the host, an argument that is strided like an `Array` of size `
 element type `T` goes to the plans directly; any other one is copied through a real buffer.
 `mul!` on the host therefore allocates nothing. On a device, only an array of the buffers' type
 goes to the plans directly, or into the spectral buffer where `dims[1]` is 1, and every other
-argument, a view among them, is copied through a real buffer. The buffers are fields, so one operator is not to be shared between threads.
+argument, a view among them, is copied through a real buffer. The buffers are fields, so one
+operator is not to be shared between threads.
 
 ```jldoctest
 julia> σ = [1.0, 0.5, 0.25, 0.5, 1.0];   # the half spectrum of 8 points
@@ -129,8 +128,8 @@ _on_device(a::AbstractArray) = _arraytype(a) !== :Array
 # The one place the package plans a transform in host memory; a device operator takes its plan
 # from the device's `plan_rfft`, or from its `plan_fft!` where `dims[1]` is 1. The plans are
 # UNALIGNED so that they accept any argument strided like the array they are made for -- a view
-# into a column of a matrix, in
-# particular, whose alignment an aligned plan would reject at run time.
+# into a column of a matrix, in particular, whose alignment an aligned plan would reject at run
+# time.
 #
 # ESTIMATE has to be given explicitly alongside it. Passing UNALIGNED alone replaces the flags
 # rather than adding to them, and FFTW's default rigor then measures -- which OVERWRITES the
