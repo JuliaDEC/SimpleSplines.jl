@@ -2,9 +2,12 @@
 # `test_spectral_device(todevice, Ts)` moves host arrays to the device with `todevice`, such as
 # `x -> MtlArray{eltype(x), ndims(x), Metal.PrivateStorage}(x)` or `CuArray`, and runs in each
 # element type of `Ts` that the device transforms. Every result is compared with the operator of
-# the same symbol on an `Array`, in `Float32` for a `Float16` device operator, to
-# `rtol = 10 * log2(2 * prod(dims)) * eps(T)`: the forward and the inverse transform each err by
-# a multiple of `log2(prod(dims)) * eps(T)`, and `log2(2 * prod(dims))` keeps the bound positive.
+# the same symbol on an `Array` in `Float64`, which `test/spectral.jl` checks against an explicit
+# DFT in `BigFloat`; its own error is of order `eps(Float64)`, far below that of a `Float32` or
+# `Float16` device operator, and for a `Float64` one the two errors add, each within half the
+# bound by the measurement of `test/spectral.jl`. The bound
+# is that of `test/spectral.jl`, in the device's `T`:
+# ‖op * x - ref * x‖ ≤ DEVICE_SPECTRAL_ERROR · log2(2N) · eps(T) · max|σ| · ‖x‖.
 # The including file sets the device to refuse scalar indexing, so a call that indexes a device
 # array element by element raises an error and fails its testset.
 
@@ -12,6 +15,14 @@ using SimpleSplines
 using LinearAlgebra
 using Random
 using Test
+
+# The factor of the error bound, the `SPECTRAL_ERROR` of `test/spectral.jl`: the forward and the
+# inverse transform each err by a multiple of log2(N) · eps(T) relative to their argument, the
+# multiplication by σ scales the error of the first by at most max|σ|, and log2(2N) keeps the
+# bound positive at N = 1. On Metal the largest measured ratio is 0.39, in Float32 and in
+# Float16, over the dims below and (7, 5), a real and a complex symbol, 20 arguments each
+# (Metal.jl 1.13.0, Julia 1.13.5, an Apple GPU that is not virtual).
+const DEVICE_SPECTRAL_ERROR = 2
 
 # The array type of `a` without its parameters, such as `MtlArray` or `Array`.
 arraytype(a) = Base.typename(typeof(a)).wrapper
@@ -39,19 +50,19 @@ function test_spectral_device(todevice, Ts)
     @testset "$(rpad("against the operator on an Array",76))" begin
         for T in Ts, dims in ((16,), (15,), (8, 6), (4, 3, 5), (1,), (1, 6)),
             kind in (:real, :complex)
-            R = T === Float16 ? Float32 : T
             σ = kind === :real ? device_real_symbol(T, dims) :
                 device_complex_symbol(T, dims)
             σd = todevice(σ)
             A = arraytype(σd)
             op = SpectralOperator(σd, dims)
-            ref = SpectralOperator(kind === :real ? R.(σ) : Complex{R}.(σ), dims)
+            ref = SpectralOperator(kind === :real ? Float64.(σ) : ComplexF64.(σ), dims)
             N = prod(dims)
             nd = length(dims)
-            rtol = 10 * log2(2 * N) * eps(T)
+            bound = DEVICE_SPECTRAL_ERROR * log2(2 * N) * eps(T) * maximum(abs, σ)
             # `y` against the image of the host array `x` under the reference, both as vectors
-            image(x) = ref * (eltype(x) <: Complex ? Complex{R}.(x) : R.(x))
-            agrees(y, x) = isapprox(vec(Array(y)), vec(image(x)); rtol)
+            # in column-major order
+            image(x) = ref * (eltype(x) <: Complex ? ComplexF64.(x) : Float64.(x))
+            agrees(y, x) = norm(vec(Array(y)) - vec(image(x))) ≤ bound * norm(x)
 
             # the symbol and the buffers are on the device, and the symbol is a copy
             @test op.σ isa A
@@ -79,7 +90,7 @@ function test_spectral_device(todevice, Ts)
             yc = op * xcd
             @test yc isa A{Complex{T}, nd}
             @test agrees(yc, xc)
-            @test isapprox(vec(imag(Array(yc))), vec(image(imag(xc))); rtol)
+            @test agrees(imag(Array(yc)), imag(xc))
 
             # a real argument into a complex result
             @test agrees(mul!(similar(xcd), op, xd), x)
@@ -105,6 +116,17 @@ function test_spectral_device(todevice, Ts)
             @test agrees(Array(wy)[1:2:end], x)
             @test all(==(T(7)), Array(wy)[2:2:end])
             @test all(==(T(7)), Array(wx)[2:2:end])
+
+            # the same in the complex path, which reshapes the views and broadcasts over them
+            hxc = fill(Complex{T}(7), 2N)
+            hxc[1:2:end] .= vec(xc)
+            wxc = todevice(hxc)
+            wyc = todevice(fill(Complex{T}(7), 2N))
+            ycs = view(wyc, 1:2:(2N))
+            @test mul!(ycs, op, view(wxc, 1:2:(2N))) === ycs
+            @test agrees(Array(wyc)[1:2:end], xc)
+            @test all(==(Complex{T}(7)), Array(wyc)[2:2:end])
+            @test all(==(Complex{T}(7)), Array(wxc)[2:2:end])
 
             # an argument of another element type, and an integer one
             xo = other_type(T).(randn(dims...))
