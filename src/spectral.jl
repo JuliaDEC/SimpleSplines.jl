@@ -33,10 +33,9 @@ such as `MtlArray`, its plans come from the device's `plan_rfft` through Abstrac
 is 1 the plans are the device's complex `plan_fft!`, in place on the spectral buffer, because
 the inverse real plan of Metal.jl 1.13 writes zeros on an axis of length 1. A device array type
 whose backend defines no such plan for its arrays, such as a `JLArray`, raises an
-`ArgumentError` in the constructor. Arrays are never
-moved between host and device: a device operator takes arrays of its symbol's array type, and
-views and reshapes of them; a host operator takes arrays in host memory; and any other `x` or
-`y` raises an `ArgumentError`.
+`ArgumentError` in the constructor. Arrays are never moved between host and device: a device
+operator takes arrays of its symbol's array type, and views and reshapes of them; a host
+operator takes arrays in host memory; and any other `x` or `y` raises an `ArgumentError`.
 
 `mul!(y, op, x)` applies the operator, and `op * x` allocates the result. `x` and `y` have size
 `dims`, or are vectors of length `prod(dims)`, read in column-major order. `x` may have any real
@@ -135,9 +134,9 @@ _on_device(a::AbstractArray) = _arraytype(a) !== :Array
 
 # Whether the array type of `a` has a plan `f` of its own, such as the `plan_rfft` of Metal.jl
 # for an `MtlArray`: a method of `f` for `a` and `region` that does not also take an `Array` of
-# the same element type and dimension. FFTW's methods for strided arrays and the generic
-# methods of AbstractFFTs take such an `Array`, and they are all that a device array type
-# without an FFT backend, such as a `JLArray`, reaches.
+# the same element type and dimension. FFTW's methods for strided arrays, the generic methods
+# of AbstractFFTs and those of a generic FFT package such as FFTA take such an `Array`, and
+# they are all that a device array type without an FFT backend, such as a `JLArray`, reaches.
 function _has_own_plan(f, a::AbstractArray, region)
     host = Tuple{typeof(f), Array{eltype(a), ndims(a)}, typeof(region)}
     return any(m -> !(host <: m.sig), methods(f, Tuple{typeof(a), typeof(region)}))
