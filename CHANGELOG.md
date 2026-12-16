@@ -10,8 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### New Features
 
 - **`SpectralOperator(σ, dims)` takes a symbol on a device**, such as an `MtlArray` or a
-  `CuArray`, and then runs on that device. The symbol is copied into a new array of its own type,
-  the buffers are arrays of that type, the plans come from the device's `plan_rfft` through
+  `CuArray`, and then runs on that device. The symbol is copied into a new array of its own array
+  type, the buffers are arrays of that type, the plans come from the device's `plan_rfft` through
   AbstractFFTs, and `mul!` runs as transforms and broadcasts, without scalar indexing. Where the
   first dimension is 1 the plans are the device's complex `plan_fft!`, in place, because the
   inverse real plan of Metal.jl 1.13 writes zeros on an axis of length 1. The
@@ -20,19 +20,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   An array is on a device when the array at the end of its `parent` chain is a
   `GPUArraysCore.AbstractGPUArray`, so a view or a reshape of a device array is on the device
   too; every other array is in host memory, and a host operator takes it as before. GPUArraysCore
-  is a new dependency. On a device operator `mul!` takes arrays of the symbol's type, and views
-  and reshapes of them; a host array into a device operator, or a device array into a host one,
-  raises an `ArgumentError` before anything is written, so no array moves between host and
-  device implicitly. The type has three more parameters, the array types of its symbol, its
-  spectral buffer and its real buffers, after the five it had; code that names the first five
-  is unaffected.
-- **A `metal` test group** runs the device tests on Apple silicon, in `Float32` and `Float16`,
-  against the operator on an `Array`, with every device array in private storage and scalar
-  indexing refused; it records a skip where Metal is not functional or the GPU is virtual. The
-  tests are written once in `test/helpers/spectral_device.jl`, as a function of the array
-  constructor and the element types, for a CUDA run to include. The group runs in the new
-  `Metal` workflow, and `test/ci-groups.toml` names that workflow, so that branch protection
-  can require its jobs.
+  is a new dependency. On a device operator `mul!` takes arrays of the symbol's array type, and
+  views and reshapes of them; a host array into a device operator, or a device array into a host
+  one, raises an `ArgumentError` before anything is written, so no array moves between host and
+  device implicitly; in 0.7.0 a host operator copied a device argument of another element type,
+  such as a `Float16` `JLArray`, into a host result. The type has three more parameters, the
+  array types of its symbol, its spectral buffer and its real buffers, after the five it had;
+  code that names the first five is unaffected.
 
 ### Bug Fixes
 
@@ -40,6 +34,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   In 0.7.0 a view that went to the plans directly shared one value with the real buffer, whose
   type was a `Union`, and the view was boxed on every call: 48 bytes for a view of a vector and
   64 bytes for a block of columns of a matrix.
+
+### Repository and CI
+
+- **A `metal` test group** runs the device tests on Apple silicon, in `Float32` and `Float16`,
+  against the operator on an `Array`, with every device array in private storage and scalar
+  indexing refused; it records a skip where Metal is not functional or the GPU is virtual. The
+  tests are written once in `test/helpers/spectral_device.jl`, as a function of the array
+  constructor and the element types, for a CUDA test file to include. The group runs in the new
+  `Metal` workflow, and `test/ci-groups.toml` names that workflow, so that branch protection
+  can require its jobs.
 
 ## [0.7.0] — 2026-12-15
 

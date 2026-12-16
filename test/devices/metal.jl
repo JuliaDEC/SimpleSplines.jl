@@ -2,7 +2,7 @@
 # real transforms of Metal.jl; Apple GPUs have no `Float64`. `runtests.jl` runs this file in the
 # `metal` group, which a default run on Apple silicon includes and `Pkg.test(test_args =
 # ["metal"])` selects anywhere. The tests are those of `test/helpers/spectral_device.jl`, which
-# a CUDA run includes with `CuArray` in the same way.
+# a CUDA test file can include with `CuArray` in the same way.
 #
 # Every device array is in `Metal.PrivateStorage` and scalar indexing is refused: on the default
 # shared storage Metal.jl lets scalar indexing through, so a test there would not see it.

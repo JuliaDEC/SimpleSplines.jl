@@ -21,19 +21,20 @@ compute in `T`, and the forward one sums the field, so in `Float16` a field whos
 more than `floatmax(Float16) = 65504` in magnitude gives non-finite values. A complex symbol is
 meant to be the transform of a real kernel, which is Hermitian on the full spectrum: then the
 half spectrum loses nothing. The constructor copies `σ`, into an `Array` for a symbol in host
-memory and into a new array of its own type for a symbol on a device, so a later change of the
-caller's array does not change the operator.
+memory and into a new array of its own array type for a symbol on a device, so a later change of
+the caller's array does not change the operator.
 
 An array is on a device when the array at the end of its `parent` chain is an
 `AbstractGPUArray` of GPUArraysCore, such as an `MtlArray` or a `CuArray`; a view or a reshape
 of one is on the device too, and every other array is in host memory. A symbol on a device
-keeps the operator on that device: its symbol and buffers are arrays of the symbol's type, its
-plans come from the device's `plan_rfft` through AbstractFFTs, and `mul!` runs as transforms
-and broadcasts on the device, without scalar indexing. Where `dims[1]` is 1 the plans are the
-device's complex `plan_fft!`, in place on the spectral buffer, because the inverse real plan of
-Metal.jl 1.13 writes zeros on an axis of length 1. Arrays are never moved between host and
-device: a device operator takes arrays of its symbol's type, and views and reshapes of them; a
-host operator takes arrays in host memory; and any other `x` or `y` raises an `ArgumentError`.
+keeps the operator on that device: its symbol and buffers are arrays of the symbol's array type,
+such as `MtlArray`, its plans come from the device's `plan_rfft` through AbstractFFTs, and
+`mul!` runs as transforms and broadcasts on the device, without scalar indexing. Where `dims[1]`
+is 1 the plans are the device's complex `plan_fft!`, in place on the spectral buffer, because
+the inverse real plan of Metal.jl 1.13 writes zeros on an axis of length 1. Arrays are never
+moved between host and device: a device operator takes arrays of its symbol's array type, and
+views and reshapes of them; a host operator takes arrays in host memory; and any other `x` or
+`y` raises an `ArgumentError`.
 
 `mul!(y, op, x)` applies the operator, and `op * x` allocates the result. `x` and `y` have size
 `dims`, or are vectors of length `prod(dims)`, read in column-major order. `x` may have any real
