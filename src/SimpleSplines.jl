@@ -2,7 +2,8 @@ module SimpleSplines
 
 using BandedMatrices: BandedMatrices, BandedMatrix, band
 using ContinuumArrays: ContinuumArrays, Derivative, Inclusion, grid
-using FFTW: FFTW, plan_rfft
+using FFTW: FFTW, plan_fft!, plan_rfft
+using GPUArraysCore: GPUArraysCore, AbstractGPUArray
 using LinearAlgebra: LinearAlgebra, Diagonal, Factorization, Hermitian, I, LU, Symmetric,
                      ZeroPivotException, cholesky, diag, dot, issuccess, ldiv!, lu, lu!,
                      mul!, norm, transpose!

@@ -5,6 +5,64 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Breaking Changes
+
+- **A `SpectralOperator` built from a symbol on a device is a device operator, and takes device
+  arrays only.** In 0.7.0 such a symbol, an `MtlArray`, a `CuArray` or any
+  `GPUArraysCore.AbstractGPUArray`, was copied into an `Array` and the operator was a host
+  operator, so `op * x` and `mul!(y, op, x)` took host arrays. Now the operator holds the symbol
+  on the device, and a host `x` or `y` raises an `ArgumentError` that names the operator's array
+  type, before anything is written. Code that builds an operator from a device symbol and applies
+  it to host arrays must copy the symbol to the host first, with `Array(σ)`, or move `x` and `y`
+  to the device. A device array type without an FFT of its own, such as a `JLArray`, now raises in
+  the constructor, where 0.7.0 built a host operator from it.
+- **A host `SpectralOperator` raises an `ArgumentError` for a device `x` or `y`.** In 0.7.0 a
+  device `x` failed in the library, with "Illegal conversion of a `JLArray` to a `Ptr`", as did a
+  device `y` of the operator's element type. A device `y` of another element type, such as a
+  `Float16` `JLArray` given to a `Float32` operator, was accepted and the result was written into
+  it, rounded to its element type. That last call now raises too.
+
+### New Features
+
+- **`SpectralOperator(σ, dims)` takes a symbol on a device**, such as an `MtlArray` or a
+  `CuArray`, and then runs on that device. The symbol is copied into a new array of its own array
+  type, the buffers are arrays of that type, the plans come from the device's `plan_rfft` through
+  AbstractFFTs, and `mul!` runs as transforms and broadcasts, without scalar indexing. Where the
+  first dimension is 1 the plans are the device's complex `plan_fft!`, in place, because the
+  inverse real plan of Metal.jl 1.13 writes zeros on an axis of length 1. The
+  element types are those that the device transforms, so a `Float16` `MtlArray` symbol builds;
+  a symbol in host memory keeps the FFTW planning and the `Float32` and `Float64` of before.
+  An array is on a device when the array at the end of its `parent` chain is a
+  `GPUArraysCore.AbstractGPUArray`, so a view or a reshape of a device array is on the device
+  too; every other array is in host memory, and a host operator takes it as before. GPUArraysCore
+  is a new dependency. On a device operator `mul!` takes arrays of the symbol's array type, and
+  views and reshapes of them; a host array into a device operator, or a device array into a host
+  one, raises an `ArgumentError` before anything is written, so no array moves between host and
+  device implicitly; the Breaking Changes above give what 0.7.0 did with a device symbol and with
+  a device argument. The type has three more parameters, the
+  array types of its symbol, its spectral buffer and its real buffers, after the five it had;
+  code that names the first five is unaffected.
+
+### Bug Fixes
+
+- **`mul!` of a `SpectralOperator` on the host allocates nothing for a contiguous view either.**
+  In 0.7.0 a view that went to the plans directly shared one value with the real buffer, whose
+  type was a `Union`, and the view was boxed on every call: 48 bytes for a view of a vector and
+  64 bytes for a block of columns of a matrix.
+
+### Repository and CI
+
+- **A `metal` test group** runs the device tests on Apple silicon, in `Float32` and `Float16`,
+  against the operator on an `Array` in `Float64`, within the error bound of `test/spectral.jl`,
+  `SPECTRAL_ERROR · log2(2N) · eps(T) · max|σ| · ‖x‖`, with `T` the element type of the device,
+  with every device array in private storage and scalar indexing refused; it records a skip where
+  Metal is not functional or the GPU is virtual. The tests are written once in
+  `test/helpers/spectral_device.jl`, as a function of the array constructor and the element types,
+  for a CUDA test file to include. The group runs in the new `Metal` workflow, and
+  `test/ci-groups.toml` names that workflow, so that branch protection can require its jobs.
+
 ## [0.7.0] — 2026-12-15
 
 ### Breaking Changes
