@@ -31,7 +31,9 @@ keeps the operator on that device: its symbol and buffers are arrays of the symb
 such as `MtlArray`, its plans come from the device's `plan_rfft` through AbstractFFTs, and
 `mul!` runs as transforms and broadcasts on the device, without scalar indexing. Where `dims[1]`
 is 1 the plans are the device's complex `plan_fft!`, in place on the spectral buffer, because
-the inverse real plan of Metal.jl 1.13 writes zeros on an axis of length 1. Arrays are never
+the inverse real plan of Metal.jl 1.13 writes zeros on an axis of length 1. A device array type
+whose backend defines no such plan for its arrays, such as a `JLArray`, raises an
+`ArgumentError` in the constructor. Arrays are never
 moved between host and device: a device operator takes arrays of its symbol's array type, and
 views and reshapes of them; a host operator takes arrays in host memory; and any other `x` or
 `y` raises an `ArgumentError`.
@@ -92,14 +94,19 @@ struct SpectralOperator{T <: AbstractFloat, N, S <: Union{T, Complex{T}}, PT, IT
         T = real(S)
         if device
             re = similar(σ, T, dims)
-            symbol = copyto!(similar(σ, S, half), σ)
             buf = similar(σ, Complex{T}, half)
-            imbuf = similar(σ, T, dims)
             # Metal.jl 1.13's inverse real plan writes zeros where its first axis has length 1.
             # The half spectrum of such dims is `dims` itself, so the operator transforms in
             # place on `buf` through a complex plan instead; this branch can go once Metal.jl
             # is fixed.
-            plan = dims[1] == 1 ? plan_fft!(buf, 1:N) : plan_rfft(re, 1:N)
+            planner, planned = dims[1] == 1 ? (plan_fft!, buf) : (plan_rfft, re)
+            _has_own_plan(planner, planned, 1:N) || throw(ArgumentError(
+                "SpectralOperator: the device array type $(_arraytype(σ)) has no FFT plan of " *
+                "its own; its backend defines no $(nameof(planner)) for its arrays of element " *
+                "type $(eltype(planned))"))
+            symbol = copyto!(similar(σ, S, half), σ)
+            imbuf = similar(σ, T, dims)
+            plan = planner(planned, 1:N)
         else
             re = Array{T, N}(undef, dims)
             plan = _rfft_plan(re)
@@ -125,6 +132,16 @@ end
 
 # Whether `a` is an array on a device, which no FFTW plan can transform.
 _on_device(a::AbstractArray) = _arraytype(a) !== :Array
+
+# Whether the array type of `a` has a plan `f` of its own, such as the `plan_rfft` of Metal.jl
+# for an `MtlArray`: a method of `f` for `a` and `region` that does not also take an `Array` of
+# the same element type and dimension. FFTW's methods for strided arrays and the generic
+# methods of AbstractFFTs take such an `Array`, and they are all that a device array type
+# without an FFT backend, such as a `JLArray`, reaches.
+function _has_own_plan(f, a::AbstractArray, region)
+    host = Tuple{typeof(f), Array{eltype(a), ndims(a)}, typeof(region)}
+    return any(m -> !(host <: m.sig), methods(f, Tuple{typeof(a), typeof(region)}))
+end
 
 # The one place the package plans a transform in host memory; a device operator takes its plan
 # from the device's `plan_rfft`, or from its `plan_fft!` where `dims[1]` is 1. The plans are

@@ -16,8 +16,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on the device, and a host `x` or `y` raises an `ArgumentError` that names the operator's array
   type, before anything is written. Code that builds an operator from a device symbol and applies
   it to host arrays must copy the symbol to the host first, with `Array(σ)`, or move `x` and `y`
-  to the device. A device array type without an FFT of its own, such as a `JLArray`, now raises in
-  the constructor, where 0.7.0 built a host operator from it.
+  to the device. A device array type without an FFT of its own, such as a `JLArray`, raises an
+  `ArgumentError` in the constructor that names the array type, where 0.7.0 built a host operator
+  from it.
 - **A host `SpectralOperator` raises an `ArgumentError` for a device `x` or `y`.** In 0.7.0 a
   device `x` failed in the library, with "Illegal conversion of a `JLArray` to a `Ptr`", as did a
   device `y` of the operator's element type. A device `y` of another element type, such as a
@@ -62,6 +63,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `test/helpers/spectral_device.jl`, as a function of the array constructor and the element types,
   for a CUDA test file to include. The group runs in the new `Metal` workflow, and
   `test/ci-groups.toml` names that workflow, so that branch protection can require its jobs.
+- **`test/spectral.jl` tests the refusal of a device array type without an FFT of its own**, with
+  a `JLArray`: the constructor raises an `ArgumentError` that names the array type, before any
+  plan is made. JLArrays 0.5 is a new test dependency.
 
 ## [0.7.0] — 2026-12-15
 
