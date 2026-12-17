@@ -11,7 +11,7 @@ makedocs(;
     modules = [SimpleSplines],
     authors = "Michael Kraus",
     sitename = "SimpleSplines.jl",
-    checkdocs = :exports,
+    checkdocs = :public,
     format = Documenter.HTML(;
         prettyurls = get(ENV, "CI", "false") == "true",
         canonical = "https://JuliaDEC.github.io/SimpleSplines.jl",
