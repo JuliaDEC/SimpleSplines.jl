@@ -188,3 +188,16 @@
   expected 15". The `PeriodicBSplineBasis` method raises "the mass matrix is 15×15 but n = 16".
 - **kind:** defect
 - **found:** #63
+
+### K23 · Two public names have no docstring, and the docs build does not report them
+
+- **location:** `docs/make.jl` `checkdocs = :public,`
+- **evidence:** Documenter's `checkdocs` iterates the docstrings that exist and reports those
+  that no `@docs` block includes; a public name with no docstring at all passes it. On Julia
+  1.13.5, `Docs.undocumented_names(SimpleSplines)` returns `[:Basis, :SimpleSplines]`: the module
+  has no docstring, and `Basis`, which `src/SimpleSplines.jl` re-exports from
+  CompactBasisFunctions (`parentmodule` is ContinuumArrays), has none either. A check
+  `isempty(Docs.undocumented_names(SimpleSplines))` in the docs build or the test suite would
+  fail on both names until they get docstrings.
+- **kind:** docs
+- **found:** #67

@@ -394,3 +394,46 @@ end
         end
     end
 end
+
+@testset "$(rpad("a Float32 basis at a Float64 point evaluates in Float64",80))" begin
+    # The knots k/8 of a uniform cubic basis on [0, 1] are exact in Float32, so a Float64 point
+    # evaluates in Float64 to a few eps(Float64) of the exact value. A basis that rounded the
+    # point to Float32 first misses by orders of magnitude more than that.
+    B₃(t) = sum((-1)^k * binomial(4, k) * max(t - k, 0)^3 for k in 0:4) / 6
+    # Cox–de Boor on the knot vector, in BigFloat, with 0/0 taken as 0 at repeated knots
+    function coxdeboor(t, j, p, x)
+        p == 0 && return BigFloat(t[j] ≤ x < t[j + 1])
+        w(a, b) = b == a ? zero(x) : (x - a) / (b - a)
+        w(t[j], t[j + p]) * coxdeboor(t, j, p - 1, x) +
+        (1 - w(t[j + 1], t[j + p + 1])) * coxdeboor(t, j + 1, p - 1, x)
+    end
+    clamped = BSplineBasis(UniformMesh(8, 0.0f0 .. 1.0f0), 3)
+    periodic = PeriodicBSplineBasis(UniformMesh(8, 0.0f0 .. 1.0f0), 3)
+    t = BigFloat.(knotvector(clamped))
+    references = (
+        clamped => (j, x) -> coxdeboor(t, j, 3, big(x)),
+        # φ_j of the periodic basis is B₃ shifted to start at the knot (j - 1)/8
+        periodic => (j, x) -> B₃(mod(8 * big(x) - (j - 1), 8)))
+    xs = (0.1, 0.3, 0.71, 0.9999)
+    rng = Xoshiro(0x51f2)
+    for (b, φ) in references
+        @test all(Iterators.product(eachindex(b), xs)) do (j, x)
+            v = evaluate(b, j, x)
+            v isa Float64 && abs(v - φ(j, x)) ≤ 8 * eps(Float64)
+        end
+        # the Float32 point is a different point: some value there misses the bound above
+        @test any(Iterators.product(eachindex(b), xs)) do (j, x)
+            abs(evaluate(b, j, Float32(x)) - φ(j, x)) > 8 * eps(Float64)
+        end
+        û = Float32.(randn(rng, nbasis(b)))
+        for x in xs
+            v = evaluate(b, û, x)
+            ref = sum(û[j] * φ(j, x) for j in eachindex(b))
+            # the φ_j are non-negative, so the rounding scales with Σ |û_j| φ_j(x) ≤ max |û_j|
+            bound = 8 * eps(Float64) * sum(abs(û[j]) * φ(j, x) for j in eachindex(b))
+            @test v isa Float64
+            @test abs(v - ref) ≤ bound
+            @test abs(evaluate(b, û, Float32(x)) - ref) > bound
+        end
+    end
+end
