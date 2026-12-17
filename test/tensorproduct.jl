@@ -382,4 +382,20 @@ Random.seed!(0x2f7a91c4)
         @test_throws ArgumentError basis_values(quadratures(q)[1], 2)
         @test_nowarn basis_values(quadratures(q)[2], 2)
     end
+
+    @testset "$(rpad("quadratures infers SplineQuadratures from a partial type",76))" begin
+        # A caller that holds the quadrature behind an abstract field knows only part of its
+        # type; the per-axis quadratures must still infer as `SplineQuadrature`s. Their element
+        # types are not bound by `T`, because an axis may be of lower precision than the basis.
+        rt(S) = only(Base.return_types(quadratures, (S,)))
+        @test rt(TensorProductQuadrature) <: Tuple{Vararg{SplineQuadrature}}
+        @test rt(TensorProductQuadrature{Float32}) <: Tuple{Vararg{SplineQuadrature}}
+        @test rt(TensorProductQuadrature{Float64, 2}) <: NTuple{2, SplineQuadrature}
+
+        B = BSplineBasis(UniformMesh(4, 0.0f0 .. 1.0f0), 2) ⊗
+            BSplineBasis(UniformMesh(4, 0.0 .. 1.0), 2)
+        q1, q2 = quadratures(TensorProductQuadrature(B))
+        @test q1 isa SplineQuadrature{Float32}
+        @test q2 isa SplineQuadrature{Float64}
+    end
 end

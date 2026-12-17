@@ -5,6 +5,18 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Bug Fixes
+
+- **`quadratures(q)` infers a tuple of `SplineQuadrature`s when the type of `q` is only partly
+  known.** The type parameter of the per-axis quadratures of a `TensorProductQuadrature` is now
+  bounded by `NTuple{D, SplineQuadrature}`, where it was any `Tuple`. A caller that holds the
+  quadrature in a field of abstract type, such as `TensorProductQuadrature{T, 2}`, got a bare
+  `Tuple` from `quadratures`, so each axis inferred as `Any`, and JET on Julia 1.14 reported
+  `basis_integrals` and `weighted_matrix` calls on it as having no method. The constructor
+  already built such a tuple, so no value changes.
+
 ## [0.8.0] — 2026-12-16
 
 ### Breaking Changes

@@ -635,8 +635,8 @@ julia> abs(evaluate(B, û, (0.3, 1.1)) - sin(π * 0.3) * 1.1) < 1e-3
 true
 ```
 """
-struct TensorProductQuadrature{T, D, BT <: TensorProductBasis{T, D}, QS <: Tuple,
-    MO <: KroneckerMass{T, D}}
+struct TensorProductQuadrature{T, D, BT <: TensorProductBasis{T, D},
+    QS <: NTuple{D, SplineQuadrature}, MO <: KroneckerMass{T, D}}
     basis::BT
     quadratures::QS
     mass::MO
