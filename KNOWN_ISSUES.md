@@ -188,3 +188,16 @@
   expected 15". The `PeriodicBSplineBasis` method raises "the mass matrix is 15×15 but n = 16".
 - **kind:** defect
 - **found:** #63
+
+### K23 · The re-exported `Basis` has no docstring
+
+- **location:** `src/SimpleSplines.jl` `export Basis,`
+- **evidence:** `Docs.undocumented_names(SimpleSplines)` returns `[:Basis]`, and
+  `test/quality/aqua.jl` asserts exactly that list. `Basis` is the abstract basis type of
+  ContinuumArrays, which `src/SimpleSplines.jl` re-exports from CompactBasisFunctions. A
+  docstring written in SimpleSplines would attach to the binding `ContinuumArrays.Basis`: after
+  `using SimpleSplines`, `Docs.hasdoc(ContinuumArrays, :Basis)` changes from `false` to `true`,
+  and the help of `ContinuumArrays.Basis` shows the SimpleSplines text. The entry is resolved
+  when the re-export of `Basis` is removed.
+- **kind:** docs
+- **found:** #67

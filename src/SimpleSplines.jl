@@ -59,18 +59,6 @@ import CompactBasisFunctions: Basis, nbasis
 
 export Basis, basis, nbasis, degree, nodes, nnodes, order, grid
 
-"""
-    Basis{T}
-
-The abstract type of a basis as a quasi-matrix with element type `T`, owned by
-ContinuumArrays. SimpleSplines re-exports it from CompactBasisFunctions, whose polynomial
-bases are subtypes of it.
-
-The spline bases of SimpleSplines are not subtypes of `Basis`: their supertype is
-[`AbstractSplineBasis`](@ref).
-"""
-Basis
-
 # Re-exported so that `using SimpleSplines` is enough to write a domain. Every constructor
 # here takes one, and `UniformMesh(16, -10 .. 10)` failing with `.. not defined` would be a
 # poor first experience of the package.
