@@ -9,6 +9,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Bug Fixes
 
+- **`quadratures(q)` infers a tuple of `SplineQuadrature`s when the type of `q` is only partly
+  known.** The type parameter of the per-axis quadratures of a `TensorProductQuadrature` is now
+  bounded by `NTuple{D, SplineQuadrature}`, where it was any `Tuple`. A caller that holds the
+  quadrature in a field of abstract type, such as `TensorProductQuadrature{T, 2}`, got a bare
+  `Tuple` from `quadratures`, so each axis inferred as `Any`, and JET on Julia 1.14 reported
+  `basis_integrals` and `weighted_matrix` calls on it as having no method. The constructor
+  already built such a tuple, so no value changes. A type written by hand whose `QS` is not a
+  tuple of `D` `SplineQuadrature`s, such as
+  `TensorProductQuadrature{Float64, 2, <:Any, Tuple{Int, Int}}` or one whose `D` differs from the
+  tuple length, now raises a `TypeError`; it could be written before, but it had no instances.
 - **`SpectralOperator(σ, dims)` refuses a symbol on a device whose array type has no FFT plan of
   its own, in the constructor.** Such a type has no `plan_rfft`, or no `plan_fft!` where
   `dims[1]` is 1, defined for that array type itself; only FFTW's strided-array methods or the
