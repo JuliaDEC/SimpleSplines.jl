@@ -87,12 +87,12 @@ b = BSplineBasis(UniformMesh(8, 0 .. 1), 3)
 | [`breakpoints`](@ref)`(b)` | the `n+1` cell boundaries, **cached in the basis** |
 | [`knotvector`](@ref)`(b)` | the knot sequence the recursion runs on |
 | [`boundary`](@ref)`(b)` | `Periodic()`, or the pair `(left, right)` |
-| [`nodes`](@ref)`(b)` | the Greville abscissae; `ContinuumArrays`' `grid` is the same |
+| [`nodes`](@ref)`(b)` | the Greville abscissae |
 | `nnodes(b)` | `nbasis(b)` |
 | [`local_width`](@ref)`(b)` | how many entries [`evaluate_all!`](@ref) writes: ``p+1``, or more near a recombined end |
 | [`polynomial_reproduction`](@ref)`(b)` | the largest degree the span reproduces exactly, or `-1` |
 | [`basis_index`](@ref)`(b, j)` | `j`, wrapped onto `1:N` where the basis is periodic |
-| `eachindex(b)`, `axes(b)`, `eltype(b)` | `1:N`, `(Inclusion(domain), 1:N)`, the element type |
+| `eachindex(b)`, `eltype(b)` | `1:N`, the element type |
 
 !!! note "`order` here means `p + 1`"
     That is the *spline* convention: a B-spline of order ``k`` is piecewise of degree
@@ -106,7 +106,6 @@ b = BSplineBasis(UniformMesh(8, 0 .. 1), 3)
 evaluate(b, j, x, d = 0)                # basis function j
 evaluate(b, û, x, d = 0)                # the spline with coefficients û
 b[x, j]     b[x, :]     b[X, j]     b[X, :]        b(x, j)
-b'          # a BSplineDerivative: first order only
 ```
 
 `x` may be a number or a vector; with a vector the result is a vector (or, for `b[X, :]`, a
@@ -114,7 +113,7 @@ matrix of points × functions).
 
 ```@example bases
 xs = [0.1, 0.5, 0.9]
-evaluate(b, 3, 0.3), evaluate(b, 3, 0.3, 2), size(b[xs, :]), b'[0.3, 3]
+evaluate(b, 3, 0.3), evaluate(b, 3, 0.3, 2), size(b[xs, :])
 ```
 
 !!! warning "The argument order is not the same in the two spellings"
@@ -126,8 +125,7 @@ evaluate(b, 3, 0.3), evaluate(b, 3, 0.3, 2), size(b[xs, :]), b'[0.3, 3]
 ### Derivatives of arbitrary order
 
 The fourth argument of [`evaluate`](@ref) is the derivative order, any non-negative integer.
-`b'` is a [`BSplineDerivative`](@ref), which is a lazy product and **first order only** — the
-products do not compose, so a second derivative is not `b''`.
+For the derivative of a spline function, use [`SplineDerivative`](@ref).
 
 ```@example bases
 [evaluate(b, 3, 0.3, d) for d in 0:4]

@@ -112,11 +112,11 @@ for boundary-compatible smooth functions up to the accuracy of the histopolation
 ## Related packages
 
 [CompactBasisFunctions.jl](https://github.com/JuliaGNI/CompactBasisFunctions.jl) provides the
-`Basis` type (re-exported here alongside the shared [`nbasis`](@ref) generic) for the
 Lagrange, Chebyshev, Legendre and Bernstein families, while `SimpleSplines` defines its own
 [`AbstractSplineBasis`](@ref) hierarchy;
 [QuadratureRules.jl](https://github.com/JuliaGNI/QuadratureRules.jl) provides the
 Gauß-Legendre nodes and weights; and `GeometricBase` owns the shared accessors
-[`basis`](@ref), [`degree`](@ref), [`nodes`](@ref), `nnodes` and [`order`](@ref), so that one
+[`basis`](@ref), [`degree`](@ref), [`nbasis`](@ref), [`nodes`](@ref), `nnodes` and
+[`order`](@ref), so that one
 generic function per accessor is extended across the ecosystem rather than one defined per
 package.
