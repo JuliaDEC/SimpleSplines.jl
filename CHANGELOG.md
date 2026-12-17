@@ -10,10 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Breaking Changes
 
 - **SimpleSplines no longer depends on ContinuumArrays and CompactBasisFunctions.** The two
-  served a handful of names, listed below, and brought 18 further modules with them, among them
-  BlockArrays, LazyArrays, InfiniteArrays and QuasiArrays. `using SimpleSplines` loads in
-  0.95–0.97 s, where 0.8.2 took 1.85–2.00 s (Julia 1.13.5, three fresh processes each, load
-  average 6–9). A caller that needs either package loads it itself.
+  served a handful of names, listed below, and brought 16 further modules with them: BlockArrays,
+  InfiniteArrays, Infinities, LazyArrays, OffsetArrays and QuasiArrays, and ten package
+  extensions of these. `using SimpleSplines` loads in 0.95–1.01 s, where 0.8.2 took 1.81–2.00 s
+  (Julia 1.13.5, six fresh processes each, load average 6–9). A caller that needs either package
+  loads it itself.
 - **`nbasis` is the generic of GeometricBase**, which owns `basis`, `degree`, `nodes`, `nnodes`
   and `order` too; it was the generic of CompactBasisFunctions. SimpleSplines still exports it.
   A package that extends `SimpleSplines.nbasis` or `GeometricBase.nbasis` extends the same
@@ -29,8 +30,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`grid` is removed.** It returned the same vector as `nodes`; use `nodes(b)`.
 - **A one-dimensional basis has no `axes`, `size`, `length` or `ndims`.** `axes(b)` returned
   `(Inclusion(domain(b)), 1:N)`, so `size(b)` was `(ℵ₁, N)` and `length(b)` was `ℵ₁`. Use
-  `eachindex(b)` for the index range `1:N` and `nbasis(b)` for `N`. A `TensorProductBasis` and a
-  `PolarSplineBasis` keep their `size`, `length` and `ndims`.
+  `eachindex(b)` for the index range `1:N` and `nbasis(b)` for `N`. A `TensorProductBasis` keeps
+  its `axes`, `size`, `length` and `ndims`, and a `PolarSplineBasis` its `length` and `ndims`.
 - **`..` comes from DomainSets**, which re-exports the `..` of IntervalSets, as ContinuumArrays
   did. SimpleSplines still exports it, and `0 .. 1` builds the same interval as before.
 

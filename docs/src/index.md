@@ -117,6 +117,5 @@ Lagrange, Chebyshev, Legendre and Bernstein families, while `SimpleSplines` defi
 [QuadratureRules.jl](https://github.com/JuliaGNI/QuadratureRules.jl) provides the
 Gauß-Legendre nodes and weights; and `GeometricBase` owns the shared accessors
 [`basis`](@ref), [`degree`](@ref), [`nbasis`](@ref), [`nodes`](@ref), `nnodes` and
-[`order`](@ref), so that one
-generic function per accessor is extended across the ecosystem rather than one defined per
-package.
+[`order`](@ref), so that one generic function per accessor is extended across the ecosystem
+rather than one defined per package.

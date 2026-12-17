@@ -127,7 +127,7 @@ end
 
 @testset "AbstractSplineBasis hierarchy and compatibility" begin
     @test isdefined(SimpleSplines, :AbstractSplineBasis)
-    # the quasi-array interface of ContinuumArrays and CompactBasisFunctions is gone
+    # SimpleSplines defines none of the quasi-array names of ContinuumArrays
     for name in (:Basis, :BSplineDerivative, :PeriodicBSplineDerivative, :grid)
         @test !isdefined(SimpleSplines, name)
     end
