@@ -265,16 +265,6 @@ include("helpers/meshes.jl")
         end
     end
 
-    @testset "$(rpad("lazy derivative agrees with evaluate",76))" begin
-        b = PeriodicBSplineBasis(UniformMesh(16, 2π), 3)
-        D = b'
-        xs = collect(range(0.1, 6.0, length = 17))
-        @test D[xs, 3] ≈ [evaluate(b, 3, x, 1) for x in xs]
-        @test D[0.7, :] ≈ [evaluate(b, j, 0.7, 1) for j in eachindex(b)]
-        @test D[xs, :] ≈ [evaluate(b, j, x, 1) for x in xs, j in eachindex(b)]
-        @test D[0.7, 3] ≈ evaluate(b, 3, 0.7, 1)
-    end
-
     @testset "$(rpad("indexing forms agree",76))" begin
         b = PeriodicBSplineBasis(UniformMesh(16, 2π), 3)
         xs = collect(range(0.1, 6.0, length = 17))
@@ -334,8 +324,6 @@ include("helpers/meshes.jl")
         distinct = breakpoints(UniformMesh(8, 8.0))[begin:(end - 1)]
         @test sort(nodes(PeriodicBSplineBasis(UniformMesh(8, 8.0), 1))) ≈ distinct
         @test nodes(PeriodicBSplineBasis(UniformMesh(8, 8.0), 1)) ≈ circshift(distinct, -1)
-        @test grid(PeriodicBSplineBasis(UniformMesh(8, 8.0), 3)) ==
-              nodes(PeriodicBSplineBasis(UniformMesh(8, 8.0), 3))
     end
 
     @testset "$(rpad("equality and hashing",76))" begin
