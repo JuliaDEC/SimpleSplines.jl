@@ -5,6 +5,22 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Documentation
+
+- **The module `SimpleSplines` and the re-exported `Basis` have docstrings**, and the Library
+  page of the manual lists both. The module docstring names what the package provides. The
+  docstring of `Basis` states that ContinuumArrays owns the type, that SimpleSplines re-exports
+  it from CompactBasisFunctions, and that the spline bases of SimpleSplines are not subtypes of
+  it.
+
+### Repository and CI
+
+- **`test/quality/aqua.jl` tests that every public name has a docstring**, with
+  `isempty(Docs.undocumented_names(SimpleSplines))`. Documenter's `checkdocs` does not report a
+  public name that has no docstring at all.
+
 ## [0.8.1] — 2026-12-17
 
 ### Bug Fixes

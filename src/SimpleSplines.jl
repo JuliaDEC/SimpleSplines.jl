@@ -1,3 +1,28 @@
+"""
+    SimpleSplines
+
+B-spline finite elements built from the Cox-de Boor recursion, with the quadrature and the
+assembly that a Galerkin discretisation needs.
+
+The package provides:
+
+  - meshes on an interval: [`UniformMesh`](@ref), [`GradedMesh`](@ref), [`RandomMesh`](@ref)
+    and [`GeneralMesh`](@ref);
+  - boundary conditions per end, [`Free`](@ref), [`Dirichlet`](@ref), [`Neumann`](@ref),
+    [`Natural`](@ref), [`Robin`](@ref) and [`Constraint`](@ref), and [`Periodic`](@ref) for
+    the whole basis;
+  - B-spline bases of any degree under [`AbstractSplineBasis`](@ref): clamped
+    ([`BSplineBasis`](@ref)), periodic ([`PeriodicBSplineBasis`](@ref)), recombined
+    ([`RecombinedBSplineBasis`](@ref)) and Curry–Schoenberg ([`MSplineBasis`](@ref));
+  - assembly through a [`SplineQuadrature`](@ref): mass, stiffness, derivative, mixed and
+    weighted matrices, basis integrals and the ``L^2`` projection;
+  - mass operators for the solve with a mass matrix, under [`MassOperator`](@ref);
+  - tensor-product bases and quadratures in any number of dimensions,
+    [`TensorProductBasis`](@ref) and [`TensorProductQuadrature`](@ref), and polar bases
+    that are ``C^1`` at the pole in the pseudo-Cartesian chart, [`PolarSplineBasis`](@ref);
+  - spline functions, [`Spline`](@ref) and [`SplineDerivative`](@ref), and a two-dimensional
+    discrete de Rham complex, [`DeRhamComplex`](@ref).
+"""
 module SimpleSplines
 
 using BandedMatrices: BandedMatrices, BandedMatrix, band
@@ -33,6 +58,18 @@ import GeometricBase: basis, degree, nnodes, nodes, order
 import CompactBasisFunctions: Basis, nbasis
 
 export Basis, basis, nbasis, degree, nodes, nnodes, order, grid
+
+"""
+    Basis{T}
+
+The abstract type of a basis as a quasi-matrix with element type `T`, owned by
+ContinuumArrays. SimpleSplines re-exports it from CompactBasisFunctions, whose polynomial
+bases are subtypes of it.
+
+The spline bases of SimpleSplines are not subtypes of `Basis`: their supertype is
+[`AbstractSplineBasis`](@ref).
+"""
+Basis
 
 # Re-exported so that `using SimpleSplines` is enough to write a domain. Every constructor
 # here takes one, and `UniformMesh(16, -10 .. 10)` failing with `.. not defined` would be a
