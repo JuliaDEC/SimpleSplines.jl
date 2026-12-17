@@ -18,7 +18,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`nbasis` is the generic of GeometricBase**, which owns `basis`, `degree`, `nodes`, `nnodes`
   and `order` too; it was the generic of CompactBasisFunctions. SimpleSplines still exports it.
   A package that extends `SimpleSplines.nbasis` or `GeometricBase.nbasis` extends the same
-  function. GeometricBase 0.15.7 is the new floor.
+  function. GeometricBase 0.15.7 is the new floor. `SimpleSplines.nbasis` and
+  `CompactBasisFunctions.nbasis` are now separate functions, where 0.8.2 had one:
+  CompactBasisFunctions releases up to 0.4.4 own their own `nbasis`. So
+  `CompactBasisFunctions.nbasis(b)` raises a `MethodError` for a SimpleSplines basis, and after
+  `using SimpleSplines, CompactBasisFunctions` a bare `nbasis` raises an `UndefVarError`, as both
+  modules export a different binding of that name. Call `SimpleSplines.nbasis` or
+  `GeometricBase.nbasis` qualified, or import `nbasis` by name from one of the packages.
 - **`Basis` is no longer re-exported.** It is the abstract type of ContinuumArrays, which no
   SimpleSplines basis has subtyped since 0.6.0. Dispatch on `AbstractBSplineBasis` or
   `AbstractSplineBasis`. The known issue K23, the missing docstring of `Basis`, is resolved.
@@ -32,6 +38,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `(Inclusion(domain(b)), 1:N)`, so `size(b)` was `(ℵ₁, N)` and `length(b)` was `ℵ₁`. Use
   `eachindex(b)` for the index range `1:N` and `nbasis(b)` for `N`. A `TensorProductBasis` keeps
   its `axes`, `size`, `length` and `ndims`, and a `PolarSplineBasis` its `length` and `ndims`.
+  The indexing forms that went through `axes(b, d)` raise a `MethodError` too: `b[x, end]`,
+  `b[x, begin]`, `lastindex(b, 2)` and `firstindex(b, 2)`. Write `b[x, nbasis(b)]` for
+  `b[x, end]` and `b[x, 1]` for `b[x, begin]`.
 - **`..` comes from DomainSets**, which re-exports the `..` of IntervalSets, as ContinuumArrays
   did. SimpleSplines still exports it, and `0 .. 1` builds the same interval as before.
 
