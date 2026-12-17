@@ -397,8 +397,8 @@ end
 
 @testset "$(rpad("a Float32 basis at a Float64 point evaluates in Float64",80))" begin
     # The knots k/8 of a uniform cubic basis on [0, 1] are exact in Float32, so a Float64 point
-    # evaluates in Float64 to a few eps(Float64) of the cardinal cubic B-spline. A basis that
-    # rounded the point to Float32 first misses by about eps(Float32).
+    # evaluates in Float64 to a few eps(Float64) of the exact value. A basis that rounded the
+    # point to Float32 first misses by about eps(Float32).
     B₃(t) = sum((-1)^k * binomial(4, k) * max(t - k, 0)^3 for k in 0:4) / 6
     # Cox–de Boor on the knot vector, in BigFloat, with 0/0 taken as 0 at repeated knots
     function coxdeboor(t, j, p, x)
@@ -410,14 +410,13 @@ end
     clamped = BSplineBasis(UniformMesh(8, 0.0f0 .. 1.0f0), 3)
     periodic = PeriodicBSplineBasis(UniformMesh(8, 0.0f0 .. 1.0f0), 3)
     t = BigFloat.(knotvector(clamped))
-    reference = Dict(
+    references = (
         clamped => (j, x) -> coxdeboor(t, j, 3, big(x)),
         # φ_j of the periodic basis is B₃ shifted to start at the knot (j - 1)/8
         periodic => (j, x) -> B₃(mod(8 * big(x) - (j - 1), 8)))
     xs = (0.1, 0.3, 0.71, 0.9999)
     rng = Xoshiro(0x51f2)
-    for b in (clamped, periodic)
-        φ = reference[b]
+    for (b, φ) in references
         @test all(Iterators.product(eachindex(b), xs)) do (j, x)
             v = evaluate(b, j, x)
             v isa Float64 && abs(v - φ(j, x)) ≤ 8 * eps(Float64)
