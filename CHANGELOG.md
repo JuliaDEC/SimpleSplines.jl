@@ -15,7 +15,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   quadrature in a field of abstract type, such as `TensorProductQuadrature{T, 2}`, got a bare
   `Tuple` from `quadratures`, so each axis inferred as `Any`, and JET on Julia 1.14 reported
   `basis_integrals` and `weighted_matrix` calls on it as having no method. The constructor
-  already built such a tuple, so no value changes.
+  already built such a tuple, so no value changes. A type written by hand whose `QS` is not a
+  tuple of `D` `SplineQuadrature`s, such as
+  `TensorProductQuadrature{Float64, 2, <:Any, Tuple{Int, Int}}` or one whose `D` differs from the
+  tuple length, now raises a `TypeError`; it could be written before, but it had no instances.
 
 ## [0.8.0] — 2026-12-16
 
