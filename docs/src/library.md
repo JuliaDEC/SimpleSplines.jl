@@ -15,10 +15,14 @@ belong to `GeometricBase`, [`grid`](@ref) to `ContinuumArrays`, and [`nbasis`](@
 generic function per accessor is extended across the packages instead of one being defined in
 each. Four further names are **re-exported unchanged** so that `using SimpleSplines` is enough
 to write a domain: `..`, `leftendpoint` and `rightendpoint` come from `IntervalSets` and
-`DomainSets`, and `Basis` from `CompactBasisFunctions`; their documentation lives in those
-packages.
+`DomainSets`, and their documentation lives in those packages; `Basis` is the abstract basis
+type of `ContinuumArrays`, re-exported through `CompactBasisFunctions`.
 
 ```@index
+```
+
+```@docs
+SimpleSplines
 ```
 
 ## Meshes

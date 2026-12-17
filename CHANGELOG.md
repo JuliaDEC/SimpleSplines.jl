@@ -7,6 +7,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Documentation
+
+- **The module `SimpleSplines` has a docstring**, and the Library page of the manual lists it.
+  The docstring names what the package provides. The re-exported `Basis` has no docstring: the
+  type belongs to ContinuumArrays, so a docstring written in SimpleSplines would attach to the
+  binding `ContinuumArrays.Basis` and show as its help. The Library page says that `Basis` is the
+  abstract basis type of ContinuumArrays, re-exported through CompactBasisFunctions, and the
+  known issue K23 records the missing docstring until the re-export is removed.
+
 ### Repository and CI
 
 - **The docs build checks every public name, not only the exported ones**: `checkdocs = :public`
@@ -21,6 +30,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `eps(Float64)`, and some value at the point rounded to `Float32` misses that bound.
   `evaluate(b, û, x)` agrees to 8 `eps(Float64)` times Σ |û_j| φ_j(x), the scale of its rounding,
   and the value at the point rounded to `Float32` misses that bound too.
+- **`test/quality/aqua.jl` tests that `Basis` is the only public name without a docstring**, with
+  `Docs.undocumented_names(SimpleSplines) == [:Basis]`. Documenter's `checkdocs` does not report
+  a public name that has no docstring at all, so a new public name without one fails this test.
+  `Basis` is the type of ContinuumArrays that SimpleSplines re-exports, and its re-export is
+  planned for removal. The known issue K23 in `KNOWN_ISSUES.md` is narrowed to `Basis`, and it is
+  resolved when the re-export is removed.
 
 ## [0.8.1] — 2026-12-17
 

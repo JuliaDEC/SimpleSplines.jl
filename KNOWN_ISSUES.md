@@ -189,15 +189,15 @@
 - **kind:** defect
 - **found:** #63
 
-### K23 · Two public names have no docstring, and the docs build does not report them
+### K23 · The re-exported `Basis` has no docstring
 
-- **location:** `docs/make.jl` `checkdocs = :public,`
-- **evidence:** Documenter's `checkdocs` iterates the docstrings that exist and reports those
-  that no `@docs` block includes; a public name with no docstring at all passes it. On Julia
-  1.13.5, `Docs.undocumented_names(SimpleSplines)` returns `[:Basis, :SimpleSplines]`: the module
-  has no docstring, and `Basis`, which `src/SimpleSplines.jl` re-exports from
-  CompactBasisFunctions (`parentmodule` is ContinuumArrays), has none either. A check
-  `isempty(Docs.undocumented_names(SimpleSplines))` in the docs build or the test suite would
-  fail on both names until they get docstrings.
+- **location:** `src/SimpleSplines.jl` `export Basis,`
+- **evidence:** `Docs.undocumented_names(SimpleSplines)` returns `[:Basis]`, and
+  `test/quality/aqua.jl` asserts exactly that list. `Basis` is the abstract basis type of
+  ContinuumArrays, which `src/SimpleSplines.jl` re-exports from CompactBasisFunctions. A
+  docstring written in SimpleSplines would attach to the binding `ContinuumArrays.Basis`: after
+  `using SimpleSplines`, `Docs.hasdoc(ContinuumArrays, :Basis)` changes from `false` to `true`,
+  and the help of `ContinuumArrays.Basis` shows the SimpleSplines text. The entry is resolved
+  when the re-export of `Basis` is removed.
 - **kind:** docs
 - **found:** #67
