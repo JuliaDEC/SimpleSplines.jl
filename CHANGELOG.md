@@ -19,6 +19,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tuple of `D` `SplineQuadrature`s, such as
   `TensorProductQuadrature{Float64, 2, <:Any, Tuple{Int, Int}}` or one whose `D` differs from the
   tuple length, now raises a `TypeError`; it could be written before, but it had no instances.
+- **`SpectralOperator(σ, dims)` refuses a symbol on a device whose array type has no FFT plan of
+  its own, in the constructor.** Such a type has no `plan_rfft`, or no `plan_fft!` where
+  `dims[1]` is 1, defined for that array type itself; only FFTW's strided-array methods or the
+  generic methods of AbstractFFTs apply, as for a `JLArray`. The call raises an `ArgumentError`
+  that names the array type and the missing plan, before any plan is made, for example
+  "SpectralOperator: the device array type JLArray has no FFT plan of its own; its backend
+  defines no plan_rfft for its arrays of element type Float32". In 0.8.0 the same call failed
+  inside FFTW with "Illegal conversion of a JLArray to a Ptr". Device array types with their own
+  plans, such as `MtlArray` and `CuArray`, are unaffected.
+
+### Repository and CI
+
+- **`test/spectral.jl` tests this refusal with a `JLArray`**, in five cases: `Float32`,
+  `dims[1] == 1`, a complex symbol, `Float16` and a view. JLArrays 0.5 is a new test dependency.
 
 ## [0.8.0] — 2026-12-16
 

@@ -1,4 +1,5 @@
 using SimpleSplines
+using JLArrays
 using LinearAlgebra
 using Random
 using SharedArrays
@@ -224,6 +225,19 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
 
         # the half spectrum of dims[1] == 1 has one row
         @test SpectralOperator(ones(1, 6), (1, 6)) * ones(1, 6) ≈ ones(1, 6)
+
+        # a device array type without an FFT backend of its own: the real plan, the complex
+        # plan of dims[1] == 1, a complex symbol, an element type outside FFTW's, and a view
+        for (σd, d, plan, T) in ((JLArray(Float32.(σ)), dims, "plan_rfft", Float32),
+            (JLArray(ones(Float32, 1, 6)), (1, 6), "plan_fft!", ComplexF32),
+            (JLArray(complex.(σ)), dims, "plan_rfft", Float64),
+            (JLArray(Float16.(σ)), dims, "plan_rfft", Float16),
+            (view(JLArray(ones(Float32, 9)), 1:5), (8,), "plan_rfft", Float32))
+            @test_throws Regex("^ArgumentError: SpectralOperator: the device array type " *
+                               "JLArray has no FFT plan of its own; its backend defines no " *
+                               "$(plan) for its arrays of element type $(T)\$") SpectralOperator(
+                σd, d)
+        end
 
         op = SpectralOperator(σ, dims)
         x = randn(dims...)
