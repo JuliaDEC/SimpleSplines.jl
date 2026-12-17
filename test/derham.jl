@@ -126,8 +126,11 @@ end
 (e::_BasisEval2D{T})(x, y) where {T} = evaluate!(e.bufs, e.basis, e.coeffs, (x, y))
 
 @testset "AbstractSplineBasis hierarchy and compatibility" begin
-    @test isdefined(SimpleSplines, :Basis)
     @test isdefined(SimpleSplines, :AbstractSplineBasis)
+    # SimpleSplines defines none of the quasi-array names of ContinuumArrays
+    for name in (:Basis, :BSplineDerivative, :PeriodicBSplineDerivative, :grid)
+        @test !isdefined(SimpleSplines, name)
+    end
 
     for T in (Float64, Float32)
         m = UniformMesh(6, zero(T) .. one(T))
@@ -145,32 +148,11 @@ end
             @test b isa AbstractSplineBasis{T}
             @test eltype(b) === T
             @test eltype(typeof(b)) === T
-            @test ndims(b) == 2
-            @test ndims(typeof(b)) == 2
-            @test axes(b, 1) == axes(b)[1]
-            @test axes(b, 2) == Base.OneTo(nbasis(b))
-            @test axes(b, 3) == Base.OneTo(1)
-            @test_throws BoundsError(axes(b), 0) axes(b, 0)
-            @test size(b) == (length(axes(b, 1)), nbasis(b))
-            @test size(b, 1) == length(axes(b, 1))
-            @test size(b, 2) == nbasis(b)
-            @test size(b, 3) == 1
-            @test_throws BoundsError(axes(b), 0) size(b, 0)
-            @test length(b) == prod(size(b))
+            @test eachindex(b) == Base.OneTo(nbasis(b))
             @test ([b] .== b) == BitVector([true])
-
-            # Derivative operator b' and Derivative(axes(b, 1)) * b
-            D = SimpleSplines.Derivative(axes(b, 1))
-            db1 = b'
-            db2 = D * b
-            @test db1 isa BSplineDerivative
-            @test db2 isa BSplineDerivative
-            for j in 1:nbasis(b)
-                x = T(0.37)
-                @test isapprox(db1[x, j], evaluate(b, j, x, 1); atol = 16 * eps(T),
-                    rtol = 16 * eps(T))
-                @test isapprox(db2[x, j], evaluate(b, j, x, 1); atol = 16 * eps(T),
-                    rtol = 16 * eps(T))
+            # a one-dimensional basis is no quasi-matrix: no axes, size, length, ndims or b'
+            for f in (axes, size, length, ndims, adjoint)
+                @test all(m -> parentmodule(m) !== SimpleSplines, methods(f, (typeof(b),)))
             end
         end
 

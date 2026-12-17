@@ -8,15 +8,13 @@ The complete API of *SimpleSplines.jl*. See the [Tutorial](@ref) for how the pie
 together, the Theory pages for the mathematics, and the Usage pages for the details of each
 object.
 
-Seven accessors are **shared with the rest of the ecosystem** rather than defined here.
-[`basis`](@ref), [`degree`](@ref), [`nodes`](@ref), [`nnodes`](@ref) and [`order`](@ref)
-belong to `GeometricBase`, [`grid`](@ref) to `ContinuumArrays`, and [`nbasis`](@ref) to
-[CompactBasisFunctions.jl](https://github.com/JuliaGNI/CompactBasisFunctions.jl), so that one
-generic function per accessor is extended across the packages instead of one being defined in
-each. Four further names are **re-exported unchanged** so that `using SimpleSplines` is enough
-to write a domain: `..`, `leftendpoint` and `rightendpoint` come from `IntervalSets` and
-`DomainSets`, and their documentation lives in those packages; `Basis` is the abstract basis
-type of `ContinuumArrays`, re-exported through `CompactBasisFunctions`.
+Six accessors are **shared with the rest of the ecosystem** rather than defined here.
+[`basis`](@ref), [`degree`](@ref), [`nbasis`](@ref), [`nodes`](@ref), [`nnodes`](@ref) and
+[`order`](@ref) belong to `GeometricBase`, so that one generic function per accessor is
+extended across the packages instead of one being defined in each. Three further names are
+**re-exported unchanged** so that `using SimpleSplines` is enough to write a domain: `..`,
+`leftendpoint` and `rightendpoint` come from `IntervalSets` and `DomainSets`, and their
+documentation lives in those packages.
 
 ```@index
 ```
@@ -80,7 +78,6 @@ mesh
 knotvector
 nodes
 nnodes
-grid
 boundary
 basis_index
 local_width
@@ -95,8 +92,6 @@ evaluate
 evaluate!
 evaluate_all
 evaluate_all!
-BSplineDerivative
-PeriodicBSplineDerivative
 ```
 
 ## Assembly

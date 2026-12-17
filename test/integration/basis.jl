@@ -153,8 +153,8 @@ Base.IndexStyle(::Type{<:ShiftedVector}) = IndexLinear()
     @testset "$(rpad("recombined: Greville nodes",76))" begin
         # The abscissa of a recombined function is that of the parent function it carries with
         # unit coefficient. Taking the largest coefficient instead collapses the columns of an
-        # end block onto the anchor row they share, which leaves `nodes` -- and hence
-        # `ContinuumArrays.grid` -- a degenerate set that no assembly here would notice.
+        # end block onto the anchor row they share, which leaves `nodes` a degenerate set that
+        # no assembly here would notice.
         conditions = (Free(), Dirichlet(), Neumann(), Natural(),
             (Dirichlet(), Neumann()), (Neumann(), Natural()),
             (Natural(), Dirichlet()), Robin(1.0, 2.0), Constraint(0, 0, 0, 1))

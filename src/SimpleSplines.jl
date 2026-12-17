@@ -26,7 +26,6 @@ The package provides:
 module SimpleSplines
 
 using BandedMatrices: BandedMatrices, BandedMatrix, band
-using ContinuumArrays: ContinuumArrays, Derivative, Inclusion, grid
 using FFTW: FFTW, plan_fft!, plan_rfft
 using GPUArraysCore: GPUArraysCore, AbstractGPUArray
 using LinearAlgebra: LinearAlgebra, Diagonal, Factorization, Hermitian, I, LU, Symmetric,
@@ -39,25 +38,18 @@ using SparseArrays: SparseArrays, SparseMatrixCSC, dropzeros!, nonzeros, nzrange
 
 import Base: *
 
-# QuasiAdjoint is not referenced in the source, but the code that @simplify generates defines
-# a method on it in this module, so the name must be in scope. ExplicitImports reads the source
-# only and reports the import as stale.
-import ContinuumArrays: Mul, QMul2, QuasiAdjoint, (..), @simplify
-
-# The interval and product-domain types the bases report through `domain`. Imported by name
-# rather than brought in with `using`, so that it is visible which package each of them comes
-# from -- `..` above and `ClosedInterval` here are the *same* IntervalSets binding, reached
-# through two different re-exporters, and an explicit import is what makes that checkable.
-import DomainSets: ClosedInterval, ProductDomain, leftendpoint, rightendpoint
+# The interval constructor and the interval and product-domain types the bases report through
+# `domain`. Imported by name rather than brought in with `using`, so that it is visible which
+# package each of them comes from; `..` and `ClosedInterval` are IntervalSets' bindings, which
+# DomainSets re-exports.
+import DomainSets: (..), ClosedInterval, ProductDomain, leftendpoint, rightendpoint
 
 # extended rather than defined here, so that the packages of the ecosystem share one
-# generic function per accessor. `degree`, `nodes`, `nnodes` and `order` belong to
-# GeometricBase, `grid` to ContinuumArrays, and `nbasis` to CompactBasisFunctions.
-# `Basis` from CompactBasisFunctions is re-exported for downstream compatibility.
-import GeometricBase: basis, degree, nnodes, nodes, order
-import CompactBasisFunctions: Basis, nbasis
+# generic function per accessor: `basis`, `degree`, `nbasis`, `nodes`, `nnodes` and `order`
+# belong to GeometricBase.
+import GeometricBase: basis, degree, nbasis, nnodes, nodes, order
 
-export Basis, basis, nbasis, degree, nodes, nnodes, order, grid
+export basis, nbasis, degree, nodes, nnodes, order
 
 # Re-exported so that `using SimpleSplines` is enough to write a domain. Every constructor
 # here takes one, and `UniformMesh(16, -10 .. 10)` failing with `.. not defined` would be a
@@ -78,7 +70,6 @@ include("boundary.jl")
 
 export AbstractSplineBasis, AbstractBSplineBasis, BSplineBasis, PeriodicBSplineBasis,
        MSplineBasis
-export BSplineDerivative, PeriodicBSplineDerivative
 export knotvector, evaluate, evaluate!, evaluate_all, evaluate_all!, mesh
 export boundary, basis_index, findcell, local_width, polynomial_reproduction
 

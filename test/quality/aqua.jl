@@ -11,8 +11,7 @@ using Test
 # that could be dropped.
 Aqua.test_all(SimpleSplines)
 
-# Every public name but `Basis` has a docstring. Documenter's `checkdocs` reports a docstring
+# Every public name has a docstring. Documenter's `checkdocs` reports a docstring
 # that the manual leaves out, but not a public name that has no docstring at all; this check
 # covers that case, re-exported names included.
-# `Basis` is ContinuumArrays' re-exported type, and its re-export is planned for removal.
-@test Docs.undocumented_names(SimpleSplines) == [:Basis]
+@test isempty(Docs.undocumented_names(SimpleSplines))

@@ -135,7 +135,7 @@ Four concrete types implement it:
     integral per basis function.
 
 All four answer [`nbasis`](@ref), [`degree`](@ref), [`order`](@ref), [`nodes`](@ref),
-[`evaluate`](@ref), [`evaluate_all`](@ref), `getindex` and `axes`, so the assembly in
+[`evaluate`](@ref), [`evaluate_all`](@ref), `getindex` and `eachindex`, so the assembly in
 [`SplineQuadrature`](@ref) is written once against this interface.
 """
 abstract type AbstractBSplineBasis{T} <: AbstractSplineBasis{T} end
@@ -205,25 +205,6 @@ Base.eltype(::AbstractBSplineBasis{T}) where {T} = T
 # `similar_type`-style function needs in order to stay inferable.
 Base.eltype(::Type{<:AbstractBSplineBasis{T}}) where {T} = T
 Base.eachindex(b::AbstractBSplineBasis) = Base.OneTo(nbasis(b))
-Base.axes(b::AbstractBSplineBasis) = (Inclusion(domain(b)), eachindex(b))
-function Base.axes(b::AbstractBSplineBasis, d::Integer)
-    d < 1 && throw(BoundsError(axes(b), d))
-    d == 1 && return Inclusion(domain(b))
-    d == 2 && return eachindex(b)
-    return Base.OneTo(1)
-end
-Base.size(b::AbstractBSplineBasis) = map(length, axes(b))
-Base.size(b::AbstractBSplineBasis, d::Integer) = length(axes(b, d))
-Base.length(b::AbstractBSplineBasis) = prod(size(b))
-Base.ndims(::AbstractBSplineBasis) = 2
-Base.ndims(::Type{<:AbstractBSplineBasis}) = 2
-"""
-    grid(b::AbstractBSplineBasis)
-
-The [`nodes`](@ref) of `b`, under the name `ContinuumArrays` uses for the points a quasi-array
-is sampled at. The generic belongs to that package and is extended here rather than redefined.
-"""
-ContinuumArrays.grid(b::AbstractBSplineBasis) = nodes(b)
 
 """
     nnodes(b::AbstractBSplineBasis)
@@ -394,7 +375,7 @@ It is decided by the boundary condition, not by the degree alone:
 | [`PeriodicBSplineBasis`](@ref) | ``n`` |
 | [`RecombinedBSplineBasis`](@ref) | ``n + p`` less one per constrained end |
 
-The generic belongs to `CompactBasisFunctions` and is extended here rather than redefined.
+The generic belongs to `GeometricBase` and is extended here rather than redefined.
 """
 nbasis(b::BSplineBasis) = ncells(b) + b.p
 boundary(::BSplineBasis) = (Free(), Free())
@@ -611,9 +592,6 @@ coefficients there a `ComplexF32`. Every other type is kept by promotion of the 
 basis, the coefficients and the point: a `ForwardDiff.Dual` point or `Dual` coefficients return
 a `Dual`, a `BigFloat` basis or `BigFloat` coefficients a `BigFloat`, and an `Int` point on a
 `Float64` basis a `Float64`.
-
-The explicit derivative order is what the lazy `b'` products cannot give: the discrete
-brackets need `d` up to `3`, and stacking `Derivative` that deep does not compose.
 
 ```jldoctest
 julia> b = BSplineBasis(UniformMesh(8, 0 .. 1), 3);
@@ -1117,47 +1095,6 @@ function Base.isapprox(b1::AbstractBSplineBasis, b2::AbstractBSplineBasis; kwarg
     (typeof(b1) == typeof(b2) && degree(b1) == degree(b2) &&
      boundary(b1) == boundary(b2) && isapprox(mesh(b1), mesh(b2); kwargs...))
 end
-
-## ---------------------------------------------------------------------------------------
-## Derivative
-## ---------------------------------------------------------------------------------------
-
-Base.:*(D::Derivative, b::AbstractBSplineBasis) = Mul(D, b)
-@simplify *(D::Derivative, b::AbstractBSplineBasis) = Mul(D, b)
-
-"""
-    BSplineDerivative
-
-The type of `Derivative(axes(b,1)) * b` for an [`AbstractBSplineBasis`](@ref) `b`,
-equivalently of `b'`.
-
-A lazy product: it stores the basis and runs the derivative recursion on indexing. For
-derivatives of order higher than one use [`evaluate`](@ref) with an explicit `d`.
-"""
-const BSplineDerivative = QMul2{<:Derivative, <:AbstractBSplineBasis}
-
-Base.getindex(D::BSplineDerivative, x::Number, j::Integer) = evaluate(D.B, j, x, 1)
-function Base.getindex(D::BSplineDerivative, x::Number, ::Colon)
-    [evaluate(D.B, j, x, 1) for j in eachindex(D.B)]
-end
-function Base.getindex(D::BSplineDerivative, X::AbstractVector, j::Integer)
-    [evaluate(D.B, j, x, 1) for x in X]
-end
-function Base.getindex(D::BSplineDerivative, X::AbstractVector, ::Colon)
-    [evaluate(D.B, j, x, 1) for x in X, j in eachindex(D.B)]
-end
-
-Base.adjoint(b::AbstractBSplineBasis) = Derivative(axes(b, 1)) * b
-
-"""
-    PeriodicBSplineDerivative
-
-The [`BSplineDerivative`](@ref) of a [`PeriodicBSplineBasis`](@ref) specifically.
-
-A compatibility alias. Dispatch on [`BSplineDerivative`](@ref) instead, which covers all
-B-spline bases.
-"""
-const PeriodicBSplineDerivative = QMul2{<:Derivative, <:PeriodicBSplineBasis}
 
 ## ---------------------------------------------------------------------------------------
 ## The Curry-Schoenberg M-spline basis

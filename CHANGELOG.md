@@ -5,6 +5,54 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — targeting 0.9.0
+
+### Breaking Changes
+
+- **SimpleSplines no longer depends on ContinuumArrays and CompactBasisFunctions.** The two
+  served a handful of names, listed below, and brought 16 further modules with them: BlockArrays,
+  InfiniteArrays, Infinities, LazyArrays, OffsetArrays and QuasiArrays, and ten package
+  extensions of these. `using SimpleSplines` loads in 0.95–1.01 s, where 0.8.2 took 1.81–2.00 s
+  (Julia 1.13.5, six fresh processes each, load average 6–9). A caller that needs either package
+  loads it itself.
+- **`nbasis` is the generic of GeometricBase**, which owns `basis`, `degree`, `nodes`, `nnodes`
+  and `order` too; it was the generic of CompactBasisFunctions. SimpleSplines still exports it.
+  A package that extends `SimpleSplines.nbasis` or `GeometricBase.nbasis` extends the same
+  function. GeometricBase 0.15.7 is the new floor. CompactBasisFunctions extends the same
+  generic from 0.4.5 on, so with CompactBasisFunctions ≥ 0.4.5 `SimpleSplines.nbasis` and
+  `CompactBasisFunctions.nbasis` are one function again, as in 0.8.2, and a bare `nbasis` works
+  after `using SimpleSplines, CompactBasisFunctions`. CompactBasisFunctions releases up to 0.4.4
+  own their own `nbasis`, and with them the two are separate functions:
+  `CompactBasisFunctions.nbasis(b)` raises a `MethodError` for a SimpleSplines basis, and after
+  `using SimpleSplines, CompactBasisFunctions` a bare `nbasis` raises an `UndefVarError`, as both
+  modules export a different binding of that name. With those releases, call
+  `SimpleSplines.nbasis` or `GeometricBase.nbasis` qualified, or import `nbasis` by name from one
+  of the packages.
+- **`Basis` is no longer re-exported.** It is the abstract type of ContinuumArrays, which no
+  SimpleSplines basis has subtyped since 0.6.0. Dispatch on `AbstractBSplineBasis` or
+  `AbstractSplineBasis`. The known issue K23, the missing docstring of `Basis`, is resolved.
+- **The lazy derivative `b'` and its types `BSplineDerivative` and `PeriodicBSplineDerivative`
+  are removed**, with `Derivative(axes(b, 1)) * b`. Use `evaluate(b, j, x, 1)` for the derivative
+  of a basis function, `evaluate(b, j, x, d)` for any order `d`, and `SplineDerivative` for the
+  derivative of a spline function. `b'[x, j]` is `evaluate(b, j, x, 1)`, and `b'[X, :]` is
+  `[evaluate(b, j, x, 1) for x in X, j in eachindex(b)]`.
+- **`grid` is removed.** It returned the same vector as `nodes`; use `nodes(b)`.
+- **A one-dimensional basis has no `axes`, `size`, `length` or `ndims`.** `axes(b)` returned
+  `(Inclusion(domain(b)), 1:N)`, so `size(b)` was `(ℵ₁, N)` and `length(b)` was `ℵ₁`. Use
+  `eachindex(b)` for the index range `1:N` and `nbasis(b)` for `N`. A `TensorProductBasis` keeps
+  its `axes`, `size`, `length` and `ndims`, and a `PolarSplineBasis` its `length` and `ndims`.
+  The indexing forms that went through `axes(b, d)` raise a `MethodError` too: `b[x, end]`,
+  `b[x, begin]`, `lastindex(b, 2)` and `firstindex(b, 2)`. Write `b[x, nbasis(b)]` for
+  `b[x, end]` and `b[x, 1]` for `b[x, begin]`.
+- **`..` comes from DomainSets**, which re-exports the `..` of IntervalSets, as ContinuumArrays
+  did. SimpleSplines still exports it, and `0 .. 1` builds the same interval as before.
+
+### Repository and CI
+
+- **`test/quality/aqua.jl` tests that every public name has a docstring**, with
+  `isempty(Docs.undocumented_names(SimpleSplines))`. `test/quality/explicit_imports.jl` drops the
+  ignore lists of the ContinuumArrays imports.
+
 ## [0.8.2] — 2026-12-17
 
 ### Documentation

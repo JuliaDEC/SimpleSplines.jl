@@ -232,10 +232,8 @@ B-splines. Iterating, ``D^d \phi_j^p`` is a combination of ``d+1`` B-splines of 
 Two consequences worth stating plainly:
 
   - **Any derivative order is available**, as the fourth positional argument of
-    [`evaluate`](@ref). This is not the same as stacking lazy `Derivative` products: `b'` gives
-    a [`BSplineDerivative`](@ref), which is first order only and does not compose, whereas
-    `evaluate(b, j, x, 3)` is the third derivative directly. A third-order operator needs the
-    latter.
+    [`evaluate`](@ref): `evaluate(b, j, x, 3)` is the third derivative directly, with no
+    first-order operator applied three times.
   - **``d > p`` returns zero rather than an error.** The ``p``-th derivative of a degree-``p``
     spline is piecewise constant and everything above it is zero, so a loop over derivative
     orders needs no special case.
@@ -262,7 +260,7 @@ averages of the ``p`` interior knots of each function,
 
 Each ``\xi_j`` lies in the support of ``\phi_j``, and for the clamped basis the collocation
 matrix ``\phi_j(\xi_i)`` is invertible — the Schoenberg-Whitney condition. [`nodes`](@ref)
-returns them, and `ContinuumArrays`' `grid` is the same thing.
+returns them.
 
 ```@example theory
 nodes(BSplineBasis(UniformMesh(6, 0 .. 1), 3))
