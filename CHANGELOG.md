@@ -16,9 +16,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`test/bspline.jl` tests that a `Float32` basis evaluates at a `Float64` point in `Float64`**,
   as the documented precision rule of `evaluate` states, for a `BSplineBasis` and a
   `PeriodicBSplineBasis`, through `evaluate(b, j, x)` and through `evaluate(b, û, x)` with `Float32`
-  coefficients. The values agree to 8 `eps(Float64)` with a Cox–de Boor recursion in `BigFloat`
-  on the clamped basis and with the cardinal cubic B-spline on the periodic one, a bound that the
-  value at the point rounded to `Float32` misses.
+  coefficients. The references are a Cox–de Boor recursion in `BigFloat` on the clamped basis and
+  the cardinal cubic B-spline on the periodic one. `evaluate(b, j, x)` agrees with them to 8
+  `eps(Float64)`, and some value at the point rounded to `Float32` misses that bound.
+  `evaluate(b, û, x)` agrees to 8 `eps(Float64)` times Σ |û_j| φ_j(x), the scale of its rounding,
+  and the value at the point rounded to `Float32` misses that bound too.
 
 ## [0.8.1] — 2026-12-17
 
