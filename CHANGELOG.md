@@ -18,13 +18,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`nbasis` is the generic of GeometricBase**, which owns `basis`, `degree`, `nodes`, `nnodes`
   and `order` too; it was the generic of CompactBasisFunctions. SimpleSplines still exports it.
   A package that extends `SimpleSplines.nbasis` or `GeometricBase.nbasis` extends the same
-  function. GeometricBase 0.15.7 is the new floor. `SimpleSplines.nbasis` and
-  `CompactBasisFunctions.nbasis` are now separate functions, where 0.8.2 had one:
-  CompactBasisFunctions releases up to 0.4.4 own their own `nbasis`. So
+  function. GeometricBase 0.15.7 is the new floor. CompactBasisFunctions extends the same
+  generic from 0.4.5 on, so with CompactBasisFunctions ≥ 0.4.5 `SimpleSplines.nbasis` and
+  `CompactBasisFunctions.nbasis` are one function again, as in 0.8.2, and a bare `nbasis` works
+  after `using SimpleSplines, CompactBasisFunctions`. CompactBasisFunctions releases up to 0.4.4
+  own their own `nbasis`, and with them the two are separate functions:
   `CompactBasisFunctions.nbasis(b)` raises a `MethodError` for a SimpleSplines basis, and after
   `using SimpleSplines, CompactBasisFunctions` a bare `nbasis` raises an `UndefVarError`, as both
-  modules export a different binding of that name. Call `SimpleSplines.nbasis` or
-  `GeometricBase.nbasis` qualified, or import `nbasis` by name from one of the packages.
+  modules export a different binding of that name. With those releases, call
+  `SimpleSplines.nbasis` or `GeometricBase.nbasis` qualified, or import `nbasis` by name from one
+  of the packages.
 - **`Basis` is no longer re-exported.** It is the abstract type of ContinuumArrays, which no
   SimpleSplines basis has subtyped since 0.6.0. Dispatch on `AbstractBSplineBasis` or
   `AbstractSplineBasis`. The known issue K23, the missing docstring of `Basis`, is resolved.
