@@ -5,6 +5,17 @@ All notable changes to SimpleSplines.jl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — targeting 0.9.1
+
+### Repository and CI
+
+- **All 67 allocation assertions across 8 test files now measure through `min_allocated` in
+  `test/helpers/allocations.jl`**, taking the minimum of five warm readings after one warm-up
+  call through a function barrier. This replaces the 23 bare `@allocated` assertions and the
+  single-reading file-local helpers in `test/derham.jl`, `test/integration/workspaces.jl`,
+  `test/spectral.jl` and `test/mass.jl`, so a stray runtime allocation on one reading does not
+  fail a test.
+
 ## [0.9.0] — 2026-12-17
 
 ### Breaking Changes

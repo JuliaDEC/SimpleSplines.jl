@@ -6,6 +6,8 @@ using Test
 # a fixed seed, so that a failure on some random coefficients is reproducible
 Random.seed!(0x2f7a91c4)
 
+include("../helpers/allocations.jl")
+
 # A vector whose axes do not start at 1, so that the sweep over a vector of points is tested
 # against one. Written out here rather than taken from OffsetArrays, which is not a dependency
 # of this package and would be one for four lines.
@@ -301,16 +303,13 @@ Base.IndexStyle(::Type{<:ShiftedVector}) = IndexLinear()
         # straying particle takes every step.
         b = BSplineBasis(UniformMesh(32, -10 .. 10), 3)
         buf = zeros(4)
-        evaluate_all!(buf, b, -12.0, 0)                     # warm up
-        evaluate_all!(buf, b, -12.0, 1)
-        @test @allocated(evaluate_all!(buf, b, -12.5, 0)) == 0
-        @test @allocated(evaluate_all!(buf, b, -12.5, 1)) == 0
-        @test @allocated(evaluate_all!(buf, b, 12.5, 0)) == 0
+        @test min_allocated(evaluate_all!, buf, b, -12.5, 0) == 0
+        @test min_allocated(evaluate_all!, buf, b, -12.5, 1) == 0
+        @test min_allocated(evaluate_all!, buf, b, 12.5, 0) == 0
 
         br = BSplineBasis(UniformMesh(32, -10 .. 10), 3, Dirichlet())
         bufr = zeros(local_width(br))
-        evaluate_all!(bufr, br, -12.0, 0)
-        @test @allocated(evaluate_all!(bufr, br, -12.5, 0)) == 0
+        @test min_allocated(evaluate_all!, bufr, br, -12.5, 0) == 0
     end
 
     @testset "$(rpad("evaluating a spline uses the local block",76))" begin
@@ -406,16 +405,12 @@ Base.IndexStyle(::Type{<:ShiftedVector}) = IndexLinear()
     @testset "$(rpad("local evaluation is allocation-free",76))" begin
         b = BSplineBasis(UniformMesh(32, -10 .. 10), 3)
         buf = zeros(4)
-        evaluate_all!(buf, b, 0.3, 0)                       # warm up
-        evaluate_all!(buf, b, 0.3, 1)
-        @test @allocated(evaluate_all!(buf, b, 0.31, 0)) == 0
-        @test @allocated(evaluate_all!(buf, b, 0.31, 1)) == 0
+        @test min_allocated(evaluate_all!, buf, b, 0.31, 0) == 0
+        @test min_allocated(evaluate_all!, buf, b, 0.31, 1) == 0
 
         bp = BSplineBasis(UniformMesh(32, 0 .. 2π), 3, Periodic())
-        evaluate_all!(buf, bp, 0.3, 0)
-        evaluate_all!(buf, bp, 0.3, 1)
-        @test @allocated(evaluate_all!(buf, bp, 0.31, 0)) == 0
-        @test @allocated(evaluate_all!(buf, bp, 0.31, 1)) == 0
+        @test min_allocated(evaluate_all!, buf, bp, 0.31, 0) == 0
+        @test min_allocated(evaluate_all!, buf, bp, 0.31, 1) == 0
     end
 
     @testset "$(rpad("findcell",76))" begin

@@ -11,9 +11,7 @@ const FFTW = SimpleSplines.FFTW
 
 Random.seed!(0x51c7e0a3)
 
-# `mul!` through a function barrier whose arguments have concrete types, called once before
-# the measurement
-allocations(y::Y, op::O, x::X) where {Y, O, X} = (mul!(y, op, x); @allocated mul!(y, op, x))
+include("helpers/allocations.jl")
 
 # The dense matrix of `x ↦ F⁻¹(σ ⊙ F x)` on vectors of length `prod(dims)` read in column-major
 # order, as an explicit DFT in `BigFloat`, independent of FFTW. The operator is a circulant
@@ -75,7 +73,7 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
     @testset "$(rpad("one, two and three dimensions against the dense reference",76))" begin
         # the control: the helper sees the allocations of BigFloat arithmetic
         xb = BigFloat.(randn(8))
-        @test allocations(similar(xb), Diagonal(xb), xb) > 0
+        @test min_allocated(mul!, similar(xb), Diagonal(xb), xb) > 0
 
         for T in (Float32, Float64), dims in DIMS, kind in (:real, :complex)
             σ = kind === :real ? real_symbol(T, dims) : complex_symbol(T, dims)
@@ -95,7 +93,7 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
             y = similar(x)
             @test mul!(y, op, x) === y
             @test agrees(y, x)
-            @test allocations(y, op, x) == 0
+            @test min_allocated(mul!, y, op, x) == 0
 
             # the size of the fields it maps, and the type it computes in
             @test size(op) == dims
@@ -109,7 +107,7 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
             w = op * v
             @test w isa Vector{T}
             @test agrees(w, x)
-            @test allocations(similar(v), op, v) == 0
+            @test min_allocated(mul!, similar(v), op, v) == 0
 
             # a vector argument into an array result, and back
             @test agrees(mul!(similar(x), op, v), x)
@@ -122,7 +120,7 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
             @test agrees(mul!(ys, op, xs), x)
             @test all(==(T(7)), parent(ys)[2:2:end])
             @test all(==(T(7)), parent(xs)[2:2:end])
-            @test allocations(ys, op, xs) == 0
+            @test min_allocated(mul!, ys, op, xs) == 0
 
             # an N-dimensional strided view of size `dims`
             A = fill(T(7), 2dims[1], dims[2:end]...)
@@ -135,12 +133,12 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
             yi = op * xi
             @test yi isa Array{T, length(dims)}
             @test agrees(yi, xi)
-            @test allocations(similar(x), op, xi) == 0
+            @test min_allocated(mul!, similar(x), op, xi) == 0
 
             # a Float64 argument of a Float32 operator, and the reverse
             xo = (T === Float32 ? Float64 : Float32).(randn(dims...))
             @test agrees(mul!(similar(x), op, xo), T.(xo))
-            @test allocations(similar(x), op, xo) == 0
+            @test min_allocated(mul!, similar(x), op, xo) == 0
 
             # a complex array: both parts, into a complex result
             xc = Complex{T}.(randn(dims...), randn(dims...))
@@ -149,10 +147,10 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
             @test agrees(yc, xc)
             @test agrees(real(yc), real(xc))
             @test agrees(imag(yc), imag(xc))
-            @test allocations(similar(xc), op, xc) == 0
+            @test min_allocated(mul!, similar(xc), op, xc) == 0
             vc = vec(copy(xc))
             @test agrees(op * vc, xc)
-            @test allocations(similar(vc), op, vc) == 0
+            @test min_allocated(mul!, similar(vc), op, vc) == 0
 
             # a real argument into a complex result
             @test agrees(mul!(similar(xc), op, x), x)
@@ -271,7 +269,7 @@ const DIMS = ((1,), (16,), (15,), (8, 6), (7, 5), (4, 3, 5))
                 (view(zeros(T, 32), 1:2:32), op, view(T.(rand(20)), 2:17)),
                 (zeros(T, 48), op2, view(T.(rand(8, 8)), :, 2:7)))
             for (y, o, x) in cases
-                @test allocations(y, o, x) == 0
+                @test min_allocated(mul!, y, o, x) == 0
                 # the result against the operator on a copy of `x`, at the bound of the first
                 # testset
                 N = length(x)

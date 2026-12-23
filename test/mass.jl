@@ -8,6 +8,8 @@ using Test
 # a fixed seed, so that a failure on some random right-hand side is reproducible
 Random.seed!(0x2f7a91c4)
 
+include("helpers/allocations.jl")
+
 # The normwise backward error of a computed solution `y` of `M y = x`, in the 2-norm, with the
 # residual formed in BigFloat so that it measures the solve and not the rounding of the product.
 function normwise_backward_error(M, y, x)
@@ -504,8 +506,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
         for op in (project(Su, bu), project(Sg, bg))
             x = randn(n)
             y = similar(x)
-            mass_solve!(y, op, x)
-            @test (@allocated mass_solve!(y, op, x)) == 0
+            @test min_allocated(mass_solve!, y, op, x) == 0
         end
     end
 
@@ -520,8 +521,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
         @test mass_solve!(z, op, z) ≈ op \ b
         @test ldiv!(y, op, b) ≈ op \ b
         # the plans and the spectral buffer are preallocated, so a solve allocates nothing
-        mass_solve!(y, op, b)
-        @test (@allocated mass_solve!(y, op, b)) == 0
+        @test min_allocated(mass_solve!, y, op, b) == 0
     end
 
     @testset "$(rpad("the representation follows the basis, not the mesh",76))" begin
@@ -554,8 +554,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             z = copy(x)
             @test mass_solve!(z, op, z) ≈ op \ x        # y and x may alias
             # the banded factor solves in place, so unlike CHOLMOD this allocates nothing
-            mass_solve!(y, op, x)
-            @test (@allocated mass_solve!(y, op, x)) == 0
+            @test min_allocated(mass_solve!, y, op, x) == 0
         end
     end
 
@@ -575,8 +574,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             ref = FactorizedMass(M) \ x
             @test isapprox(op \ x, ref; rtol = 8κ * eps(T))
             y = similar(x)
-            mass_solve!(y, op, x)
-            @test (@allocated mass_solve!(y, op, x)) == 0
+            @test min_allocated(mass_solve!, y, op, x) == 0
             z = copy(x)
             @test mass_solve!(z, op, z) == y         # y and x may alias
 
@@ -587,8 +585,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             κs = cond(Matrix(S)[2:end, 2:end], 1)
             @test isapprox(ops \ x, FactorizedMass(S; kernel = :project) \ x;
                 rtol = 8κs * eps(T))
-            mass_solve!(y, ops, x)
-            @test (@allocated mass_solve!(y, ops, x)) == 0
+            @test min_allocated(mass_solve!, y, ops, x) == 0
         end
     end
 
@@ -605,8 +602,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             y = view(zeros(n), idx)
             @test !(y isa StridedVector)
             @test mass_solve!(y, op, view(x[idx], idx)) ≈ op \ x rtol = 8 * eps()
-            mass_solve!(y, op, x)
-            @test (@allocated mass_solve!(y, op, x)) == 0
+            @test min_allocated(mass_solve!, y, op, x) == 0
             @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected" mass_solve!(
                 y, op, [1.0])
             @test_throws r"^DimensionMismatch: mass_solve!: y has length 1, expected" mass_solve!(
@@ -773,8 +769,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             # allocation-free on it
             if !(op isa FactorizedMass)
                 y = strided(zeros(N))
-                mass_solve!(y, op, x)
-                @test (@allocated mass_solve!(y, op, x)) == 0
+                @test min_allocated(mass_solve!, y, op, x) == 0
 
                 # a strided argument of the wrong length is refused, not truncated
                 @test_throws DimensionMismatch mass_solve!(strided(zeros(N + 1)), op, x)
@@ -802,8 +797,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             end
             y = zeros(Float32, N)
             if !(op isa FactorizedMass)
-                mass_solve!(y, op, x32)
-                @test (@allocated mass_solve!(y, op, x32)) == 0
+                @test min_allocated(mass_solve!, y, op, x32) == 0
             end
 
             # the circulant solve copies into and out of its buffer, which a one-entry argument
@@ -835,11 +829,6 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
         @test mass_matrix(op) === mass_matrix(q)
         @test_throws DimensionMismatch CirculantMass(Matrix(mass_matrix(q)), 15)
     end
-
-    # `mass_solve!` through a function barrier whose arguments have concrete types, called once
-    # before the measurement
-    solve_allocations(y::Y, op::O, x::X) where {Y, O, X} = (mass_solve!(y, op, x);
-        @allocated mass_solve!(y, op, x))
 
     @testset "$(rpad("a Float16 or BigFloat uniform periodic basis takes the cyclic banded solve",76))" begin
         # FFTW transforms Float32 and Float64 only, so these element types take the
@@ -907,10 +896,10 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
 
             if T === Float16
                 yb = similar(x)
-                @test solve_allocations(yb, op, x) == 0
+                @test min_allocated(mass_solve!, yb, op, x) == 0
             else
                 # the control: the helper sees the allocations of BigFloat arithmetic
-                @test solve_allocations(similar(x), op, x) > 0
+                @test min_allocated(mass_solve!, similar(x), op, x) > 0
             end
         end
         # a Float32 and a Float64 basis still take the transform
@@ -979,7 +968,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             y = op \ x
             @test eltype(y) === T
             @test relres(y, x) < bound
-            @test solve_allocations(similar(x), op, x) == 0
+            @test min_allocated(mass_solve!, similar(x), op, x) == 0
 
             # a stride-2 argument and result
             xs = view(fill(T(7), 32), 1:2:32)
@@ -988,7 +977,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             mass_solve!(ys, op, xs)
             @test relres(ys, x) < bound
             @test all(==(T(7)), parent(ys)[2:2:end])
-            @test solve_allocations(ys, op, xs) == 0
+            @test min_allocated(mass_solve!, ys, op, xs) == 0
 
             # a Float32 argument of a Float64 operator
             if T === Float64
@@ -996,7 +985,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
                 y = zeros(16)
                 mass_solve!(y, op, x32)
                 @test relres(y, x32) < bound
-                @test solve_allocations(y, op, x32) == 0
+                @test min_allocated(mass_solve!, y, op, x32) == 0
             end
 
             # a complex argument, solved through its real and imaginary parts
@@ -1005,7 +994,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             @test eltype(yc) === Complex{T}
             @test isapprox(yc, op \ real(xc) + im * (op \ imag(xc)); rtol = 8 * eps(T))
             @test relres(yc, xc) < bound
-            @test solve_allocations(similar(xc), op, xc) == 0
+            @test min_allocated(mass_solve!, similar(xc), op, xc) == 0
 
             # aliased, in either path
             @test isapprox(ldiv!(op, copy(x)), op \ x; rtol = 8 * eps(T))

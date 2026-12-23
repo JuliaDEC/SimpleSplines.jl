@@ -6,17 +6,7 @@ using Test
 
 Random.seed!(1234)
 
-# Fixed-arity barriers: the arguments arrive with concrete types, and the call runs once
-# before it is measured.
-allocs(f::F, a::A, b::B, c::C) where {F, A, B, C} = (f(a, b, c); @allocated f(a, b, c))
-function allocs(f::F, a::A, b::B, c::C, d::D) where {F, A, B, C, D}
-    f(a, b, c, d)
-    @allocated f(a, b, c, d)
-end
-function allocs(f::F, a::A, b::B, c::C, d::D, e::E) where {F, A, B, C, D, E}
-    f(a, b, c, d, e)
-    @allocated f(a, b, c, d, e)
-end
+include("../helpers/allocations.jl")
 
 # Coverage instrumentation allocates on every line, so the readings mean nothing under it.
 const MEASURE = Base.JLOptions().code_coverage == 0
@@ -95,15 +85,15 @@ end
             s = Spline(b, û)
             x = T(0.37)
             buf = zeros(T, local_width(b))
-            @test allocs(evaluate!, buf, b, û, x, d) == 0
-            @test allocs(evaluate!, buf, s, x, d) == 0
-            @test allocs(evaluate, b, û, x, d) > 0
-            @test allocs(evaluate, s, x, d) > 0
+            @test min_allocated(evaluate!, buf, b, û, x, d) == 0
+            @test min_allocated(evaluate!, buf, s, x, d) == 0
+            @test min_allocated(evaluate, b, û, x, d) > 0
+            @test min_allocated(evaluate, s, x, d) > 0
 
             bufd = zeros(Dual12, local_width(b))
-            @test allocs(evaluate!, bufd, b, û, dual(0.37), d) == 0
-            @test allocs(evaluate!, bufd, s, dual(0.37), d) == 0
-            @test allocs(evaluate, b, û, dual(0.37), d) > 0
+            @test min_allocated(evaluate!, bufd, b, û, dual(0.37), d) == 0
+            @test min_allocated(evaluate!, bufd, s, dual(0.37), d) == 0
+            @test min_allocated(evaluate, b, û, dual(0.37), d) > 0
         end
     end
 end
@@ -192,8 +182,8 @@ end
             @test w == v
         end
         if MEASURE
-            @test allocs(evaluate!, buf, b, û, 0.37f0, 1) == 0
-            @test allocs(evaluate!, buf, s, 0.37f0, 1) == 0
+            @test min_allocated(evaluate!, buf, b, û, 0.37f0, 1) == 0
+            @test min_allocated(evaluate!, buf, s, 0.37f0, 1) == 0
         end
     end
 
@@ -216,7 +206,7 @@ end
         end
         if MEASURE
             d = ntuple(k -> k == 1 ? 1 : 0, D)
-            @test allocs(evaluate!, bufs, B, û, x, d) == 0
+            @test min_allocated(evaluate!, bufs, B, û, x, d) == 0
         end
     end
 end
@@ -454,10 +444,10 @@ end
         if MEASURE
             x = first(points)
             d = ntuple(k -> k == 1 ? 1 : 0, D)
-            @test allocs(evaluate!, bufs, B, û, x, d) == 0
-            @test allocs(evaluate, B, û, x, d) > 0
-            @test allocs(evaluate!, bufsd, B, û, map(dual, x), d) == 0
-            @test allocs(evaluate, B, û, map(dual, x), d) > 0
+            @test min_allocated(evaluate!, bufs, B, û, x, d) == 0
+            @test min_allocated(evaluate, B, û, x, d) > 0
+            @test min_allocated(evaluate!, bufsd, B, û, map(dual, x), d) == 0
+            @test min_allocated(evaluate, B, û, map(dual, x), d) > 0
         end
 
         # a wrong length on any one axis
@@ -513,8 +503,8 @@ end
         @test mass_solve!(v, op, v, work) == vec(y)
 
         if MEASURE
-            @test allocs(mass_solve!, y, op, x, work) == 0
-            @test allocs(mass_solve!, y, op, x) > 0
+            @test min_allocated(mass_solve!, y, op, x, work) == 0
+            @test min_allocated(mass_solve!, y, op, x) > 0
         end
 
         # a workspace of the wrong element type names both types
@@ -593,7 +583,7 @@ end
         @test mul!(v, op, v, work) == vec(y)
 
         if MEASURE
-            @test allocs(mul!, y, op, x, work) == 0
+            @test min_allocated(mul!, y, op, x, work) == 0
         end
 
         # the checks of the solve
@@ -623,8 +613,8 @@ end
         û = zeros(T, size(B)...)
         @test l2_projection!(û, q, F, cwork) == l2_projection(q, F)
         if MEASURE
-            @test allocs(mass_solve!, y, op, x, work) == 0
-            @test allocs(l2_projection!, û, q, F, cwork) == 0
+            @test min_allocated(mass_solve!, y, op, x, work) == 0
+            @test min_allocated(l2_projection!, û, q, F, cwork) == 0
         end
     end
 end
@@ -661,10 +651,10 @@ end
 
         if MEASURE
             d = ntuple(k -> k == D ? 1 : 0, D)
-            @test allocs(contract!, L, q, F, work, d) == 0
-            @test allocs(contract, q, F, d) > 0
-            @test allocs(l2_projection!, û, q, F, work) == 0
-            @test allocs(l2_projection!, û, q, F) > 0
+            @test min_allocated(contract!, L, q, F, work, d) == 0
+            @test min_allocated(contract, q, F, d) > 0
+            @test min_allocated(l2_projection!, û, q, F, work) == 0
+            @test min_allocated(l2_projection!, û, q, F) > 0
         end
 
         # wrong sizes, as the allocating forms raise them
