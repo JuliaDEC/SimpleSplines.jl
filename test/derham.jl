@@ -4,6 +4,8 @@ using SimpleSplines
 using SparseArrays
 using Test
 
+include("helpers/allocations.jl")
+
 struct _ZeroBasedVec{T} <: AbstractVector{T}
     data::Vector{T}
 end
@@ -61,16 +63,6 @@ function _direct_2d_weighted(q1::TensorProductQuadrature{T, 2},
     end
     return A
 end
-
-function _eval_all_allocs(buf::Vector{T}, b::MSplineBasis{T}, x::T, d::Int) where {T}
-    evaluate_all!(buf, b, x, d)
-    @allocated evaluate_all!(buf, b, x, d)
-end
-function _eval_scalar_allocs(b::MSplineBasis, j::Int, x::Number, d::Int)
-    evaluate(b, j, x, d)
-    @allocated evaluate(b, j, x, d)
-end
-_alloc_control(v::Vector{T}) where {T} = (collect(v); @allocated collect(v))
 
 struct _Trig1D{T}
     a::T
@@ -347,12 +339,12 @@ end
         for ms_a in (MSplineBasis(UniformMesh(16, 0.0 .. 1.0), 2),
             MSplineBasis(UniformMesh(16, 0.0 .. 1.0), 2, Periodic()))
             buf = Vector{Float64}(undef, local_width(ms_a))
-            @test _alloc_control(buf) > 0
-            @test _eval_all_allocs(buf, ms_a, 0.37, 0) == 0
-            @test _eval_all_allocs(buf, ms_a, 0.37, 1) == 0
-            @test _eval_scalar_allocs(ms_a, 2, 0.37, 0) == 0
-            @test _eval_scalar_allocs(ms_a, 2, 0.37f0, 0) == 0
-            @test _eval_scalar_allocs(ms_a, 2, 0.37f0, 1) == 0
+            @test min_allocated(collect, buf) > 0
+            @test min_allocated(evaluate_all!, buf, ms_a, 0.37, 0) == 0
+            @test min_allocated(evaluate_all!, buf, ms_a, 0.37, 1) == 0
+            @test min_allocated(evaluate, ms_a, 2, 0.37, 0) == 0
+            @test min_allocated(evaluate, ms_a, 2, 0.37f0, 0) == 0
+            @test min_allocated(evaluate, ms_a, 2, 0.37f0, 1) == 0
         end
     end
 

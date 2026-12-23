@@ -8,6 +8,7 @@ using Test
 Random.seed!(0x2f7a91c4)
 
 include("helpers/meshes.jl")
+include("helpers/allocations.jl")
 
 @testset "$(rpad("Spline Quadrature Tests",80))" begin
     @testset "$(rpad("quadrature_order",76))" begin
@@ -158,8 +159,7 @@ include("helpers/meshes.jl")
         # than recomputed on every call
         q = SplineQuadrature(PeriodicBSplineBasis(UniformMesh(16), 3))
         @test basis_integrals(q) === basis_integrals(q)
-        basis_integrals(q)
-        @test (@allocated basis_integrals(q)) == 0
+        @test min_allocated(basis_integrals, q) == 0
     end
 
     @testset "$(rpad("S is already antisymmetric, given nq >= p",76))" begin
@@ -285,8 +285,7 @@ include("helpers/meshes.jl")
         # in the quadrature, the load vector is formed with mul! straight into û, and the
         # CirculantMass solve allocates nothing
         fq = sin.(quadrature_nodes(q))
-        l2_projection!(ŵ, q, fq)
-        @test (@allocated l2_projection!(ŵ, q, fq)) == 0
+        @test min_allocated(l2_projection!, ŵ, q, fq) == 0
         @test ŵ ≈ û
 
         # The in-place and allocating methods are separate implementations -- the buffer is
@@ -299,8 +298,7 @@ include("helpers/meshes.jl")
             ûm = Vector{Float64}(undef, nbasis(basis(qm)))
             @test l2_projection!(ûm, qm, fm) ≈ l2_projection(qm, fm)
             # the cyclic banded solve of a non-uniform mesh allocates nothing either
-            l2_projection!(ûm, qm, fm)
-            @test (@allocated l2_projection!(ûm, qm, fm)) == 0
+            @test min_allocated(l2_projection!, ûm, qm, fm) == 0
         end
 
         # A sample wider than the quadrature's element type gets its own f ⊙ w product

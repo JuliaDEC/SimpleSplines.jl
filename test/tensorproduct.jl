@@ -7,6 +7,8 @@ using Test
 # a fixed seed for any draw that no testset seeds itself
 Random.seed!(0x2f7a91c4)
 
+include("helpers/allocations.jl")
+
 @testset "$(rpad("Tensor Product Tests",80))" begin
     @testset "$(rpad("construction: degree, domain and condition are per-axis",76))" begin
         bx = BSplineBasis(UniformMesh(10, 0 .. 2π), 3, Periodic())
@@ -127,7 +129,7 @@ Random.seed!(0x2f7a91c4)
         # was already allocation-free -- which is why the suite could not see it.
         @test (@inferred evaluate(B, û, x)) isa Float64
         @test (@inferred evaluate(B, û, x, (0, 1, 0))) isa Float64
-        @test (@allocated evaluate(B, û, x)) < 1024
+        @test min_allocated(evaluate, B, û, x) < 1024
     end
 
     @testset "$(rpad("a point outside the domain evaluates to zero",76))" begin

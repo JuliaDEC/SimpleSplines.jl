@@ -6,6 +6,8 @@ using Test
 
 Random.seed!(0x5c3e81d7)
 
+include("helpers/allocations.jl")
+
 # The matrix of a midpoint Padé-[2/2] substep: M + c V on a periodic basis, with M the mass
 # matrix, V a potential matrix on the same pattern and c = i s α, α = 1/4 + i √3/12. Complex
 # symmetric, not Hermitian, and with Re c ≠ 0, so its Hermitian part is not M.
@@ -140,14 +142,11 @@ end
             @test backward_error(A2, x2, b, T) ≤ 14
             @test norm(x2 - x1) > 100 * eps(T) * norm(x1)   # the second matrix was used
             B = rhs(T, 64, 4)
-            lu!(F, A)
-            ldiv!(F, copy(b))
-            ldiv!(F, copy(B))
-            @test (@allocated lu!(F, A)) == 0
+            @test min_allocated(lu!, F, A) == 0
             v = copy(b)
-            @test (@allocated ldiv!(F, v)) == 0
+            @test min_allocated(ldiv!, F, v) == 0
             W = copy(B)
-            @test (@allocated ldiv!(F, W)) == 0
+            @test min_allocated(ldiv!, F, W) == 0
         end
     end
 
