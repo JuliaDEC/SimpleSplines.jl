@@ -241,7 +241,7 @@ include("helpers/meshes.jl")
             @test evaluate_all(b, x) == evaluate_all(b, mod(x, 3 // 1))
         end
         # On a domain of subnormal length the quotient overflows already at |x| of order 1.
-        # `evaluate_all` returns Inf on such a domain (KNOWN_ISSUES K10), so the check is the
+        # `evaluate_all` returns Inf on such a domain (issue #74), so the check is the
         # partition of unity of `evaluate`, which a point left outside [a,a+L) would break.
         for (lo, hi, es) in ((0.0f0, 1.0f-39, -1:37), (0.0, 1e-309, -1:7:307))
             b = PeriodicBSplineBasis(UniformMesh(8, (lo, hi)), 3)
@@ -422,6 +422,26 @@ end
             @test v isa Float64
             @test abs(v - ref) ≤ bound
             @test abs(evaluate(b, û, Float32(x)) - ref) > bound
+        end
+    end
+end
+
+@testset "$(rpad("clamped evaluate returns zero at extreme outside points",80))" begin
+    # Outside the domain of a bounded basis every basis function and derivative vanishes;
+    # returning early avoids overflow in `(x - kv[k]) / a` at values near `floatmax(T)`.
+    for T in (Float64, Float32, Float16)
+        m = UniformMesh(8, zero(T) .. one(T))
+        xs = (floatmax(T), -floatmax(T), floatmax(T) / 2, -floatmax(T) / 2)
+        for p in 0:3
+            for basis in (BSplineBasis(m, p), MSplineBasis(m, p))
+                for x in xs
+                    for d in 0:1
+                        @test all(eachindex(basis)) do j
+                            evaluate(basis, j, x, d) === zero(T)
+                        end
+                    end
+                end
+            end
         end
     end
 end

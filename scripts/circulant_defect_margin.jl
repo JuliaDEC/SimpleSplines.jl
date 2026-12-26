@@ -5,7 +5,7 @@
 # Two families of matrices, both of periodic B-splines:
 #
 # - the package's own assembly, `SplineQuadrature` on a `UniformMesh`, mass and stiffness,
-#   degrees 1 to 5, on [0, 2π] and on the narrow mesh of known issue K5 far from zero;
+#   degrees 1 to 5, on [0, 2π] and on the narrow mesh [-46.660625, -46.447563] far from zero;
 # - the stiffness matrix on a `GeneralMesh` with the breakpoints of a `UniformMesh` of [0, 2π],
 #   degrees 1 to 3, which is circulant only to rounding and singular.
 #

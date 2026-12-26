@@ -1,0 +1,2 @@
+- **Guard out-of-domain evaluation in `_evaluate_promoted(::BSplineBasis, ...)` to return zero instead of overflowing to `NaN` (K14).** Ensures `evaluate` returns finite zero values at extreme out-of-domain coordinates such as `floatmax(T)`.
+- **Add `DimensionMismatch` length guards to `mass_solve!` for `BandedMass` (K16) and matrix size guards to `mass_operator` for non-uniform periodic `MSplineBasis` (K21).** Rejects mismatched vectors and matrices explicitly instead of failing with lower-level indexing or dimension errors.
