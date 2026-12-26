@@ -479,8 +479,8 @@ end
             zeros(T, 1, 1); kernel = :project)
         @test_throws r"^ArgumentError: kernel = :project deflates the constants" FactorizedMass(
             fill(T(Inf), 3, 3); kernel = :project)
-        @test_throws r"^DimensionMismatch: the kernel vector has length 3, expected 4" mass_operator(
-            spzeros(T, 4, 4), ms_112; kernel = :project)
+        @test_throws r"^DimensionMismatch: the kernel vector has length 3, expected 4" FactorizedMass(
+            SimpleSplines._ProjectKernel(), spzeros(T, 4, 4), k_112)
         @test_throws r"^ArgumentError: offset arrays are not supported" FactorizedMass(
             SimpleSplines._ProjectKernel(), S_112, _ZeroBasedVec(copy(k_112)))
         @test_throws r"^ArgumentError: offset arrays are not supported" FactorizedMass(

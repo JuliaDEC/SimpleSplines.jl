@@ -433,7 +433,10 @@ end
         m = UniformMesh(8, zero(T) .. one(T))
         xs = (floatmax(T), -floatmax(T), floatmax(T) / 2, -floatmax(T) / 2)
         for p in 0:3
-            for basis in (BSplineBasis(m, p), MSplineBasis(m, p))
+            bases = p == 0 ? (BSplineBasis(m, p), MSplineBasis(m, p)) :
+                    (BSplineBasis(m, p), MSplineBasis(m, p),
+                BSplineBasis(m, p, Dirichlet()))
+            for basis in bases
                 for x in xs
                     for d in 0:1
                         @test all(eachindex(basis)) do j
