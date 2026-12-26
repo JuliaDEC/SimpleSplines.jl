@@ -626,6 +626,7 @@ end
 # these before converting once, so that precision and range of the basis are kept until the end.
 function _evaluate_promoted(b::BSplineBasis, j::Integer, x::Number, d::Integer)
     d ≥ 0 || throw(ArgumentError("the derivative order must be non-negative, got d = $(d)"))
+    !_inside(b, x) && return zero(_evaltype(eltype(b), typeof(x)))
     _bspline(b.knots, Int(j), b.p, x, Int(d), _closeat(b))
 end
 

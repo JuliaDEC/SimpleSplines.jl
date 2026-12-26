@@ -732,6 +732,11 @@ _contiguous(::AbstractVector) = false
 # result of the factor's own element type reaches LAPACK; any other one takes the generic
 # triangular solve, which handles any stride and which the real buffer could not hold.
 function mass_solve!(y::AbstractVector, op::BandedMass{T}, x::AbstractVector) where {T}
+    n = length(op.buf)
+    length(x) == n || throw(DimensionMismatch(
+        "mass_solve!: x has length $(length(x)), expected $(n)"))
+    length(y) == n || throw(DimensionMismatch(
+        "mass_solve!: y has length $(length(y)), expected $(n)"))
     if _contiguous(y) || eltype(y) !== T
         y === x || copyto!(y, x)
         ldiv!(op.fact, y)
@@ -859,6 +864,8 @@ Base.@constprop :aggressive function mass_operator(M::AbstractMatrix, b::MSpline
         kernel = :reject)
     p = parent(b)
     if p isa PeriodicBSplineBasis && !(mesh(p) isa UniformMesh)
+        size(M, 1) == nbasis(b) || throw(DimensionMismatch(
+            "the mass matrix is $(size(M, 1))×$(size(M, 2)) but n = $(nbasis(b))"))
         if kernel === :reject
             return CyclicBandedMass(M; kernel = :reject)
         elseif kernel === :project

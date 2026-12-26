@@ -556,6 +556,19 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             # the banded factor solves in place, so unlike CHOLMOD this allocates nothing
             @test min_allocated(mass_solve!, y, op, x) == 0
         end
+
+        # a mismatched length, including a one-entry contiguous or strided RHS, is refused
+        b = BSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2)
+        op = mass_operator(mass_matrix(SplineQuadrature(b)), b)
+        N = nbasis(b)
+        @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected 8" mass_solve!(
+            zeros(N), op, [2.0])
+        @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected 8" mass_solve!(
+            view(zeros(2N), 1:2:(2N)), op, view([2.0, 7.0], 1:2:1))
+        @test_throws r"^DimensionMismatch: mass_solve!: y has length 1, expected 8" mass_solve!(
+            zeros(1), op, ones(N))
+        @test_throws r"^DimensionMismatch: mass_solve!: y has length 9, expected 8" mass_solve!(
+            view(zeros(2N + 2), 1:2:(2N + 2)), op, ones(N))
     end
 
     @testset "$(rpad("the cyclic banded solve matches CHOLMOD and does not allocate",76))" begin
@@ -915,6 +928,17 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
         Mg = mass_matrix(SplineQuadrature(bg))
         @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
             Mg[1:31, 1:31], bg)
+
+        # a periodic M-spline basis on a non-uniform mesh checks the matrix size as well, for
+        # both kernel modes
+        bm = MSplineBasis(bg)
+        Mm = mass_matrix(SplineQuadrature(bm))
+        @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
+            Mm[1:31, 1:31], bm)
+        @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
+            Mm[1:31, 1:31], bm; kernel = :reject)
+        @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
+            Mm[1:31, 1:31], bm; kernel = :project)
     end
 
     @testset "$(rpad("CirculantMass refuses an element type FFTW does not transform",76))" begin
