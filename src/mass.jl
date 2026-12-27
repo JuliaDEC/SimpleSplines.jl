@@ -842,13 +842,16 @@ deflation means and each representation for how it is done.
     wrong answers everywhere except in [`CirculantMass`](@ref)'s own verification, which
     would reject it.
 """
-function mass_operator(M::AbstractMatrix, ::AbstractBSplineBasis; kernel = :reject)
+function mass_operator(M::AbstractMatrix, b::AbstractBSplineBasis; kernel = :reject)
     # A name that is not a mode at all is reported as such. Reaching for the basis first would
     # say that `kernel = :ignore` is implemented for a periodic basis, which it is not.
     kernel === :project && throw(ArgumentError(
         "kernel = :project is implemented for a periodic basis only; a bounded basis takes " *
         "the banded representation, which carries no deflation"))
     kernel === :reject || throw(_not_a_kernel_mode(kernel))
+    # Checked here, because BandedMass reads its size off `M` and knows no basis.
+    size(M) == (nbasis(b), nbasis(b)) || throw(DimensionMismatch(
+        "the mass matrix is $(size(M, 1))×$(size(M, 2)) but n = $(nbasis(b))"))
     return BandedMass(M)
 end
 
