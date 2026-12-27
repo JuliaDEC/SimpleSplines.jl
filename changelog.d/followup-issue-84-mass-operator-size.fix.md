@@ -1,0 +1,1 @@
+- **Validate matrix dimensions against `nbasis(b)` in `mass_operator(::AbstractMatrix, ::AbstractBSplineBasis)`.** Rejects mismatched or non-square mass matrices for bounded B-spline bases with a `DimensionMismatch` instead of constructing a wrongly sized `BandedMass`.

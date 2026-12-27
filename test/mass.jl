@@ -557,10 +557,33 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             @test min_allocated(mass_solve!, y, op, x) == 0
         end
 
-        # a mismatched length, including a one-entry contiguous or strided RHS, is refused
         b = BSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2)
-        op = mass_operator(mass_matrix(SplineQuadrature(b)), b)
+        M = mass_matrix(SplineQuadrature(b))
+        op = mass_operator(M, b)
         N = nbasis(b)
+        @test op isa BandedMass
+        @test size(op) == (N, N)
+        # a matrix whose size does not match `nbasis(b)` is refused before building BandedMass
+        @test_throws r"^DimensionMismatch: the mass matrix is 7×7 but n = 8" mass_operator(
+            M[1:(N - 1), 1:(N - 1)], b)
+        @test_throws r"^DimensionMismatch: the mass matrix is 7×8 but n = 8" mass_operator(
+            M[1:(N - 1), :], b)
+        @test_throws r"^DimensionMismatch: the mass matrix is 8×7 but n = 8" mass_operator(
+            M[:, 1:(N - 1)], b)
+        # and the same holds for a recombined bounded basis and a clamped M-spline basis
+        b_dir = BSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2, Dirichlet())
+        @test mass_operator(mass_matrix(SplineQuadrature(b_dir)), b_dir) isa BandedMass
+        @test_throws r"^DimensionMismatch: the mass matrix is 8×8 but n = 6" mass_operator(
+            M, b_dir)
+        bm_clamped = MSplineBasis(b)
+        Nm = nbasis(bm_clamped)
+        Mm_clamped = mass_matrix(SplineQuadrature(bm_clamped))
+        @test mass_operator(Mm_clamped, bm_clamped) isa BandedMass
+        @test_throws r"^DimensionMismatch: the mass matrix is 6×6 but n = 7" mass_operator(
+            Mm_clamped[1:(Nm - 1), 1:(Nm - 1)], bm_clamped)
+        @test_throws r"^DimensionMismatch: the mass matrix is 8×8 but n = 7" mass_operator(
+            M, bm_clamped)
+        # a mismatched length, including a one-entry contiguous or strided RHS, is refused
         @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected 8" mass_solve!(
             zeros(N), op, [2.0])
         @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected 8" mass_solve!(
