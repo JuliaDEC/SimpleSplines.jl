@@ -863,7 +863,15 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
         @test eltype(op) == Float64
         @test Matrix(op) ≈ Matrix(mass_matrix(q))
         @test mass_matrix(op) === mass_matrix(q)
-        @test_throws DimensionMismatch CirculantMass(Matrix(mass_matrix(q)), 15)
+        M_q = Matrix(mass_matrix(q))
+        @test_throws r"^DimensionMismatch: the mass matrix is 16×16 but n = 15" CirculantMass(
+            M_q, 15)
+        @test_throws r"^DimensionMismatch: the mass matrix is 16×15 but n = 16" CirculantMass(
+            M_q[:, 1:15], 16)
+        @test_throws r"^DimensionMismatch: the mass matrix is 16×17 but n = 16" CirculantMass(
+            hcat(M_q, M_q[:, 1]), 16)
+        @test_throws r"^DimensionMismatch: the mass matrix is 15×16 but n = 16" CirculantMass(
+            M_q[1:15, :], 16)
     end
 
     @testset "$(rpad("a Float16 or BigFloat uniform periodic basis takes the cyclic banded solve",76))" begin
@@ -924,6 +932,12 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
                 c[1:31], b)
             @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
                 M[1:31, 1:31], b)
+            @test_throws r"^DimensionMismatch: the mass matrix is 32×31 but n = 32" mass_operator(
+                M[:, 1:31], b)
+            @test_throws r"^DimensionMismatch: the mass matrix is 32×33 but n = 32" mass_operator(
+                hcat(M, M[:, 1]), b)
+            @test_throws r"^DimensionMismatch: the mass matrix is 31×32 but n = 32" mass_operator(
+                M[1:31, :], b)
 
             # the L2 projection of a sampled function
             û = l2_projection(q, sinpi.(2 .* quadrature_nodes(q)))
@@ -942,8 +956,13 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
         for T in (Float32, Float64)
             b = PeriodicBSplineBasis(UniformMesh(32, zero(T) .. one(T)), 3)
             q = SplineQuadrature(b)
+            Mu = mass_matrix(q)
             @test mass_operator(q) isa CirculantMass{T}
-            @test mass_operator(Vector(mass_matrix(q)[:, 1]), b) isa CirculantMass{T}
+            @test mass_operator(Vector(Mu[:, 1]), b) isa CirculantMass{T}
+            @test_throws r"^DimensionMismatch: the mass matrix is 32×31 but n = 32" mass_operator(
+                Mu[:, 1:31], b)
+            @test_throws r"^DimensionMismatch: the mass matrix is 32×33 but n = 32" mass_operator(
+                hcat(Mu, Mu[:, 1]), b)
         end
         # the size is checked on a graded mesh too, where the matrix goes straight to the
         # cyclic banded representation
@@ -951,6 +970,12 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
         Mg = mass_matrix(SplineQuadrature(bg))
         @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
             Mg[1:31, 1:31], bg)
+        @test_throws r"^DimensionMismatch: the mass matrix is 32×31 but n = 32" mass_operator(
+            Mg[:, 1:31], bg)
+        @test_throws r"^DimensionMismatch: the mass matrix is 32×33 but n = 32" mass_operator(
+            hcat(Mg, Mg[:, 1]), bg)
+        @test_throws r"^DimensionMismatch: the mass matrix is 31×32 but n = 32" mass_operator(
+            Mg[1:31, :], bg)
 
         # a periodic M-spline basis on a non-uniform mesh checks the matrix size as well, for
         # both kernel modes
@@ -962,6 +987,14 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             Mm[1:31, 1:31], bm; kernel = :reject)
         @test_throws r"^DimensionMismatch: the mass matrix is 31×31 but n = 32" mass_operator(
             Mm[1:31, 1:31], bm; kernel = :project)
+        @test_throws r"^DimensionMismatch: the mass matrix is 32×31 but n = 32" mass_operator(
+            Mm[:, 1:31], bm; kernel = :reject)
+        @test_throws r"^DimensionMismatch: the mass matrix is 32×33 but n = 32" mass_operator(
+            hcat(Mm, Mm[:, 1]), bm; kernel = :reject)
+        @test_throws r"^DimensionMismatch: the mass matrix is 32×31 but n = 32" mass_operator(
+            Mm[:, 1:31], bm; kernel = :project)
+        @test_throws r"^DimensionMismatch: the mass matrix is 32×33 but n = 32" mass_operator(
+            hcat(Mm, Mm[:, 1]), bm; kernel = :project)
     end
 
     @testset "$(rpad("CirculantMass refuses an element type FFTW does not transform",76))" begin

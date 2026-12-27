@@ -503,7 +503,7 @@ struct CirculantMass{T, MT, ST <: SpectralOperator{T, 1}} <: MassOperator{T}
     function CirculantMass(M::MT, n::Integer; rtol = sqrt(eps(_circulant_eltype(M))),
             kernel = :reject) where {MT <: AbstractMatrix}
         T = _circulant_eltype(M)
-        size(M, 1) == n || throw(DimensionMismatch(
+        size(M) == (n, n) || throw(DimensionMismatch(
             "the mass matrix is $(size(M, 1))×$(size(M, 2)) but n = $(n)"))
         c = Vector{T}(M[:, 1])
 
@@ -857,7 +857,7 @@ end
 
 function mass_operator(M::AbstractMatrix, b::PeriodicBSplineBasis; kernel = :reject)
     # Checked here, because CyclicBandedMass reads its size off `M` and knows no basis.
-    size(M, 1) == nbasis(b) || throw(DimensionMismatch(
+    size(M) == (nbasis(b), nbasis(b)) || throw(DimensionMismatch(
         "the mass matrix is $(size(M, 1))×$(size(M, 2)) but n = $(nbasis(b))"))
     mesh(b) isa UniformMesh && _transforms(eltype(M)) ?
     CirculantMass(M, nbasis(b); kernel) : CyclicBandedMass(M; kernel)
@@ -867,7 +867,7 @@ Base.@constprop :aggressive function mass_operator(M::AbstractMatrix, b::MSpline
         kernel = :reject)
     p = parent(b)
     if p isa PeriodicBSplineBasis && !(mesh(p) isa UniformMesh)
-        size(M, 1) == nbasis(b) || throw(DimensionMismatch(
+        size(M) == (nbasis(b), nbasis(b)) || throw(DimensionMismatch(
             "the mass matrix is $(size(M, 1))×$(size(M, 2)) but n = $(nbasis(b))"))
         if kernel === :reject
             return CyclicBandedMass(M; kernel = :reject)
