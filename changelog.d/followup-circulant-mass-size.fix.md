@@ -1,0 +1,1 @@
+- Check both dimensions (`size(M) == (n, n)`) in `CirculantMass(M, n)` and the periodic `mass_operator` methods (`PeriodicBSplineBasis` and non-uniform periodic `MSplineBasis`), raising `DimensionMismatch` on rectangular matrices instead of ignoring trailing columns or throwing `BoundsError`.
