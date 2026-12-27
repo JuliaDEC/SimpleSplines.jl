@@ -991,10 +991,14 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             Mm[:, 1:31], bm; kernel = :reject)
         @test_throws r"^DimensionMismatch: the mass matrix is 32×33 but n = 32" mass_operator(
             hcat(Mm, Mm[:, 1]), bm; kernel = :reject)
+        @test_throws r"^DimensionMismatch: the mass matrix is 31×32 but n = 32" mass_operator(
+            Mm[1:31, :], bm; kernel = :reject)
         @test_throws r"^DimensionMismatch: the mass matrix is 32×31 but n = 32" mass_operator(
             Mm[:, 1:31], bm; kernel = :project)
         @test_throws r"^DimensionMismatch: the mass matrix is 32×33 but n = 32" mass_operator(
             hcat(Mm, Mm[:, 1]), bm; kernel = :project)
+        @test_throws r"^DimensionMismatch: the mass matrix is 31×32 but n = 32" mass_operator(
+            Mm[1:31, :], bm; kernel = :project)
     end
 
     @testset "$(rpad("CirculantMass refuses an element type FFTW does not transform",76))" begin
