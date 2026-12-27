@@ -557,7 +557,6 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             @test min_allocated(mass_solve!, y, op, x) == 0
         end
 
-        # a mismatched length, including a one-entry contiguous or strided RHS, is refused
         b = BSplineBasis(UniformMesh(6, 0.0 .. 1.0), 2)
         M = mass_matrix(SplineQuadrature(b))
         op = mass_operator(M, b)
@@ -584,6 +583,7 @@ residual_bound(M, T) = 3 * (cond(Float64.(Matrix(M))) + 1) * eps(T)
             Mm_clamped[1:(Nm - 1), 1:(Nm - 1)], bm_clamped)
         @test_throws r"^DimensionMismatch: the mass matrix is 8×8 but n = 7" mass_operator(
             M, bm_clamped)
+        # a mismatched length, including a one-entry contiguous or strided RHS, is refused
         @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected 8" mass_solve!(
             zeros(N), op, [2.0])
         @test_throws r"^DimensionMismatch: mass_solve!: x has length 1, expected 8" mass_solve!(
