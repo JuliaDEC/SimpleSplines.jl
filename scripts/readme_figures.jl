@@ -100,8 +100,7 @@ function compute_spline_data()
     b_vis = BSplineBasis(UniformMesh(8, 0 .. 1), 3, Dirichlet())
     xs_vis = collect(range(0.0, 1.0; length = 301))
     nb = nbasis(b_vis)
-    basis_curves = [[evaluate(b_vis, [k == j ? 1.0 : 0.0 for k in 1:nb], x) for x in xs_vis]
-                    for j in 1:nb]
+    basis_curves = [[evaluate(b_vis, j, x) for x in xs_vis] for j in 1:nb]
 
     sol_coarse = solve_bvp(6, 3)
 

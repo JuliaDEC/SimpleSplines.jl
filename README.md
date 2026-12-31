@@ -76,7 +76,7 @@ gallery of nine solved problems with their measured errors, and the full API.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://juliagni.github.io/GeometricFigures.jl/animations/splines/bspline_galerkin_dark.png">
   <source media="(prefers-color-scheme: light)" srcset="https://juliagni.github.io/GeometricFigures.jl/animations/splines/bspline_galerkin_light.png">
-  <img alt="Cubic homogeneous Dirichlet B-spline basis functions, Galerkin solution to -u'' = f, and L2 error convergence rates O(h^(p+1)) for spline degrees p = 1 to 4." src="https://juliagni.github.io/GeometricFigures.jl/animations/splines/bspline_galerkin_light.png" width="100%">
+  <img alt="Cubic homogeneous Dirichlet B-spline basis functions, Galerkin solution to -u'' = f, and L∞ error convergence rates O(h^(p+1)) for spline degrees p = 1 to 4." src="https://juliagni.github.io/GeometricFigures.jl/animations/splines/bspline_galerkin_light.png" width="100%">
 </picture>
 
 Reproduce this figure from the repository root:
