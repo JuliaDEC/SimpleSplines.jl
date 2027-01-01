@@ -73,6 +73,19 @@ The [manual](https://JuliaDEC.github.io/SimpleSplines.jl/dev/) has a tutorial, t
 theory the package rests on, a usage page per object with the constructors and the traps, a
 gallery of nine solved problems with their measured errors, and the full API.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://juliagni.github.io/GeometricFigures.jl/animations/splines/bspline_galerkin_dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://juliagni.github.io/GeometricFigures.jl/animations/splines/bspline_galerkin_light.png">
+  <img alt="Cubic homogeneous Dirichlet B-spline basis functions, Galerkin solution to -u'' = f, and L∞ error convergence rates O(h^(p+1)) for spline degrees p = 1 to 4." src="https://juliagni.github.io/GeometricFigures.jl/animations/splines/bspline_galerkin_light.png" width="100%">
+</picture>
+
+Reproduce this figure from the repository root:
+
+```sh
+julia --startup-file=no --project=docs -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=docs scripts/readme_figures.jl --results-dir results
+```
+
 ## Contributing
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and git
