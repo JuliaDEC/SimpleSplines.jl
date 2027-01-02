@@ -212,13 +212,52 @@ end
     @test_throws "pole" prolongation_matrix(PolarSplineBasis(clamped(ys, p), torus(xt, q)), coarse)
 end
 
+@testset "$(rpad("prolongation: integer breaks",80))" begin
+    on(M, y, p) = BSplineBasis(GeneralMesh{M}(y), p)
+    around(M, y, p) = PeriodicBSplineBasis(GeneralMesh{M}(y), p)
+    X = range(0.0, 6.0; length = 25)
+    for (f, c) in (
+        (on(Int, [0, 1, 2, 4, 5, 6], 2), on(Int, [0, 2, 5, 6], 2)),
+        (on(Int, [0, 1, 4, 6], 3), on(Int, [0, 6], 1)),
+        (around(Int, [0, 1, 2, 4, 5, 6], 2), around(Int, [0, 2, 5, 6], 2)))
+        P = @inferred prolongation_matrix(f, c)
+        @test P isa SparseMatrixCSC{Float64, Int}
+        u = [1.0, -1.0, 0.5, 0.25, -0.75][1:nbasis(c)]
+        @test maximum(abs(evaluate(f, P * u, x) - evaluate(c, u, x)) for x in X) ≤
+              10 * (degree(f) + 1) * eps()
+    end
+    fine, coarse = [0, 1, 2, 4, 5, 6], [0, 2, 5, 6]
+    exact = prolongation_matrix(on(Rational{Int}, fine, 2), on(Rational{Int}, coarse, 2))
+    # the other basis sets the type, in either order
+    for M in (Float32, Float64, Rational{Int})
+        @test prolongation_matrix(on(M, fine, 2), on(Int, coarse, 2)) isa
+              SparseMatrixCSC{M, Int}
+        @test prolongation_matrix(on(Int, fine, 2), on(M, coarse, 2)) isa
+              SparseMatrixCSC{M, Int}
+    end
+    @test prolongation_matrix(on(Int, fine, 2), on(Rational{Int}, coarse, 2)) == exact
+    @test_throws r"^ArgumentError: .*is no break of the fine" prolongation_matrix(
+        on(Int, [0, 1, 3, 6], 2), on(Int, [0, 2, 6], 2))
+    # an integer radial axis of a polar basis
+    disk(y) = PolarSplineBasis(on(Int, y, 2), PeriodicBSplineBasis(UniformMesh(6, 2π), 3))
+    @test mismatch(Xoshiro(5), disk([0, 1, 2, 4]), disk([0, 2, 4]),
+        [(s, θ) for s in 0:0.5:4 for θ in 0.0:6]) ≤ 60
+end
+
 @testset "$(rpad("prolongation: the pole functions are compared to round-off",80))" begin
     radial(n) = BSplineBasis(UniformMesh(n, 1), 3)
     angular(n) = PeriodicBSplineBasis(UniformMesh(n, 2π), 3)
     polar(n) = PolarSplineBasis(radial(2), angular(n))
-    # the pole functions differ by 5e-6 only
-    @test_throws r"^ArgumentError: .*splines at the pole differ" prolongation_matrix(
-        polar(2000), polar(1000))
+    for T in (Float32, Float64)
+        on_cells(n) = PolarSplineBasis(BSplineBasis(UniformMesh{T}(2, 1), 3),
+            PeriodicBSplineBasis(UniformMesh{T}(n, 2π), 3))
+        # the pole functions differ by 5e-6 only, which is 42 eps in `Float32`
+        @test_throws r"^ArgumentError: .*splines at the pole differ" prolongation_matrix(
+            on_cells(2000), on_cells(1000))
+        # below the round-off the two cannot be told apart, and the function is kept to it
+        T == Float32 && @test mismatch(Xoshiro(6), on_cells(4000), on_cells(2000),
+            grid(Xoshiro(7), T, 60, 1, 6)) ≤ 60
+    end
     @test_throws "PolarSplineBasis(parent, coarse)" prolongation_matrix(polar(12), polar(6))
 
     # an angular mesh that differs in its last bits has the same pole functions: each break

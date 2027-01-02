@@ -402,10 +402,17 @@ p' \ge p \ \text{ and } \ \mu'_\tau \ge \mu_\tau + p' - p
 \ \text{ for every interior knot } \tau \text{ of } \mathcal{S} .
 ```
 
-A spline of ``\mathcal{S}`` is ``\mathcal{C}^{p-\mu_\tau}`` at ``\tau``, and ``\mathcal{S}'`` holds all
-piecewise polynomials of degree ``p'`` that are ``\mathcal{C}^{p'-\mu'_\tau}`` there. The condition says
-``p' - \mu'_\tau \le p - \mu_\tau``, so it is sufficient. It is also necessary: ``x^p`` is in
-``\mathcal{S}``, and it is in ``\mathcal{S}'`` only if ``p' \ge p``; the truncated power
+A spline of ``\mathcal{S}`` is ``\mathcal{C}^{p-\mu_\tau}`` at ``\tau``, and ``\mathcal{S}'`` holds **all**
+piecewise polynomials of degree ``p'`` that are ``\mathcal{C}^{p'-\mu'_\tau}`` at its interior knots
+(`prop:spline-space`). To see this, subtract from such a function its polynomial on the first cell.
+What remains is a unique combination of the truncated powers ``\max(x - \tau, 0)^d`` with
+``p' - \mu'_\tau < d \le p'``, one for each derivative that can jump at ``\tau``. So these functions form
+a space of the dimension ``p' + 1 + \sum_\tau \mu'_\tau``. The clamped B-splines of ``\mathcal{S}'`` belong
+to it, are independent, and have the same number: there are ``2(p'+1) + \sum_\tau \mu'_\tau`` knots and
+``p'+1`` fewer functions. They therefore span it.
+
+The condition says ``p' - \mu'_\tau \le p - \mu_\tau``, so it is sufficient. It is also necessary:
+``x^p`` is in ``\mathcal{S}``, and it is in ``\mathcal{S}'`` only if ``p' \ge p``; the truncated power
 ``\max(x - \tau, 0)^{p - \mu_\tau + 1}`` is in ``\mathcal{S}``, and its derivative of order
 ``p - \mu_\tau + 1`` jumps at ``\tau``.
 

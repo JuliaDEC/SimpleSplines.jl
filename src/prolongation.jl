@@ -54,10 +54,19 @@ combinations, so it does not amplify the coefficients.
 
 Two meshes can compute a common break with different rounding. A coarse break therefore counts as
 a break of the fine mesh within ``4 \varepsilon \max(|a|, |b|)``, where ``[a,b]`` is the interval
-of the fine mesh and ``\varepsilon`` is the larger `eps` of the two element types; it is zero for
-`Rational`. Such a difference changes the function by an amount that grows with the ratio of the
-difference to the width of the cells: it is round-off only where the cells are wide against the
-tolerance. For degree 0 the two functions differ between the two breaks by the jump.
+of the fine mesh and ``\varepsilon`` is the larger `eps` of the two element types; the `eps` of an
+integer type and of `Rational` counts as zero. Such a difference changes the function by an amount
+that grows with the ratio of the difference to the width of the cells: it is round-off only where
+the cells are wide against the tolerance. For degree 0 the two functions differ between the two
+breaks by the jump.
+
+The angular splines at the pole of two polar bases count as the same where their coefficients in
+the fine angular basis, of degree ``q``, differ by at most ``8 (q + 1) \varepsilon`` plus the largest
+difference between a coarse angular break and its fine one, so two default bases on very fine
+angular meshes, whose splines differ by less than this, are accepted.
+
+The element type is the promotion of the types of the two bases, and two integer types give a
+floating-point matrix, in `Float64` for `Int`.
 
 See [Refinement](@ref theory-refinement) for the derivation, and [Refinement](@ref usage-refinement)
 for examples.
@@ -94,15 +103,15 @@ end
 
 function prolongation_matrix(fine::PolarSplineBasis, coarse::PolarSplineBasis)
     Pr, Pθ = map(prolongation_matrix, bases(fine), bases(coarse))
-    angular = bases(fine)[2]
+    fθ, cθ = bases(fine)[2], bases(coarse)[2]
 
     # Each inherited value carries the rounding of one convex combination of `degree + 1`
-    # terms per refinement. The Greville points of two angular meshes with equal breaks differ
-    # by the difference that `_match_breaks` accepts, and so do their cosines.
-    tol = 8 * (degree(angular) + 1) * _epsilon(fine, coarse) +
-          _break_tolerance(angular, bases(coarse)[2])
-    (_maxdistance(Pθ * coarse.cosθ, fine.cosθ) ≤ tol &&
-     _maxdistance(Pθ * coarse.sinθ, fine.sinθ) ≤ tol) || _not_nested(fine, coarse,
+    # terms per refinement. Where two angular meshes differ only in the rounding of their
+    # breaks, their Greville points differ by at most as much, and so do the cosines.
+    shift = norm(breakpoints(fθ)[_match_breaks(fθ, cθ)] - breakpoints(cθ), Inf)
+    tol = 8 * (degree(fθ) + 1) * _epsilon(fine, coarse) + shift
+    (norm(Pθ * coarse.cosθ - fine.cosθ, Inf) ≤ tol &&
+     norm(Pθ * coarse.sinθ - fine.sinθ, Inf) ≤ tol) || _not_nested(fine, coarse,
         "the two angular splines at the pole differ; build the fine basis with " *
         "`PolarSplineBasis(parent, coarse)`, which keeps the ones of the coarse basis")
 
@@ -117,8 +126,6 @@ function prolongation_matrix(fine::PolarSplineBasis, coarse::PolarSplineBasis)
     outer = kron(Pθ, Pr[3:end, :]) * recombination_matrix(coarse)
     return vcat(hcat(sparse(K), spzeros(eltype(outer), 3, size(outer, 2) - 3)), outer)
 end
-
-_maxdistance(u, v) = maximum(abs(x - y) for (x, y) in zip(u, v))
 
 ## ---------------------------------------------------------------------------------------
 ## Refusals
@@ -147,7 +154,7 @@ end
 ## ---------------------------------------------------------------------------------------
 
 _epsilon(::Type{T}) where {T} = eps(T)
-_epsilon(::Type{T}) where {T <: Rational} = zero(T)
+_epsilon(::Type{T}) where {T <: Union{Integer, Rational}} = zero(T)
 _epsilon(fine, coarse) = max(_epsilon(eltype(fine)), _epsilon(eltype(coarse)))
 
 # The distance within which a coarse break is a break of the fine mesh.
@@ -188,7 +195,8 @@ end
 # quotients of sums of positive distances, so no entry is negative and nothing cancels.
 function _prolongation_matrix(fine::AbstractBSplineBasis{T},
         coarse::AbstractBSplineBasis{S}) where {T, S}
-    R = promote_type(T, S)
+    # The weights are quotients, so integer breaks give floating-point entries.
+    R = typeof(one(promote_type(T, S)) / one(promote_type(T, S)))
     m = _match_breaks(fine, coarse)
     n = nbasis(coarse)
     rows = [sparsevec([i], [one(R)], n) for i in 1:n]
