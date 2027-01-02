@@ -35,8 +35,7 @@ using LinearAlgebra: LinearAlgebra, Diagonal, Factorization, Hermitian, I, LU, S
 using QuadratureRules: QuadratureRules, gauss_legendre_nodes, gauss_legendre_weights
 using Random: Random, Xoshiro
 using SparseArrays: SparseArrays, SparseMatrixCSC, SparseVector, dropzeros!, nonzeros,
-                    nzrange,
-                    rowvals, sparse, sparsevec, spzeros
+                    nzrange, rowvals, sparse, sparsevec, spzeros
 
 import Base: *
 

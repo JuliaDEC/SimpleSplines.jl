@@ -201,7 +201,11 @@ function _prolongation_matrix(fine::AbstractBSplineBasis{T},
     for i in setdiff(eachindex(x), m)
         _insert_break!(rows, y, fine, x[i])
     end
-    return permutedims(reduce(hcat, rows))
+    # Assembled from the entries: `reduce(hcat, rows)` copies the matrix once per row.
+    Is = [i for (i, row) in pairs(rows) for _ in nonzeros(row)]
+    Js = reduce(vcat, map(rowvals, rows))
+    Vs = reduce(vcat, map(nonzeros, rows))
+    return sparse(Is, Js, Vs, length(rows), n)
 end
 
 # One cell carries the Bernstein polynomials, whose coefficients of degree q + 1 follow from

@@ -406,8 +406,9 @@ carries the smoothness to the physical domain.
 
 The price is that the unit circle of this chart is the spline through the Greville values of
 the cosine and the sine, which sits a little inside the true one — some 2.5% at 16 angular
-cells, a gap that closes at the angular order under refinement. The chart is a chart, not a
-measurement: distances in it are not distances on the disk.
+cells, a gap that closes at the angular order under refinement, unless the refined basis keeps
+the chart of a coarse one. The chart is a chart, not a measurement: distances in it are not
+distances on the disk.
 
 ```jldoctest
 julia> B = PolarSplineBasis(BSplineBasis(UniformMesh(8, 0 .. 1), 3),
