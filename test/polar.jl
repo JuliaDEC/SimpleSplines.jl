@@ -443,6 +443,108 @@ Random.seed!(0x2f7a91c4)
     end
 end
 
+@testset "$(rpad("the pole functions of a coarse basis, $T, angular degree $q",80))" for T in (
+        Float32, Float64),
+    q in 1:4
+
+    radial(n) = BSplineBasis(UniformMesh{T}(n, 1), 3)
+    angular(n) = PeriodicBSplineBasis(UniformMesh{T}(n, 2π), q)
+    angles = range(zero(T), T(2π); length = 17)[1:16]
+    pts = [(s, θ) for s in range(zero(T), one(T); length = 5) for θ in angles]
+
+    coarse = PolarSplineBasis(radial(2), angular(6))
+    default = PolarSplineBasis(radial(4), angular(12))
+    B = PolarSplineBasis(radial(4) ⊗ angular(12), coarse)
+    @test B isa PolarSplineBasis{T}
+    @test parent(B) == parent(default)
+    @test nbasis(B) == nbasis(default)
+    @test pole_triangle(B) == pole_triangle(default)
+
+    # the chart is the chart of the coarse basis, and not the default one of the fine mesh
+    chart_error(A) = maximum(
+        maximum(abs, pseudo_cartesian(A, x) .- pseudo_cartesian(coarse, x)) for x in pts)
+    @test chart_error(B) ≤ 40 * eps(T)
+    @test chart_error(default) > 1e-3
+
+    # non-negative, a partition of unity and single-valued at the pole
+    @test minimum(nonzeros(recombination_matrix(B))) ≥ -4 * eps(T)
+    @test all(abs(sum(last(evaluate_all(B, x))) - 1) ≤ 40 * eps(T) for x in pts)
+    û = T.(2 .* rand(Xoshiro(q), nbasis(B)) .- 1)
+    v = [evaluate(B, û, (zero(T), θ)) for θ in angles]
+    @test maximum(v) - minimum(v) ≤ 20 * eps(T)
+
+    # C¹ at the pole in the inherited chart: one gradient explains the radial derivative at
+    # every angle. In the default chart of the fine mesh it does not.
+    ∂s = [evaluate(B, û, (zero(T), θ), (1, 0)) for θ in angles]
+    function residual(A)
+        gradient = stack([collect(pseudo_cartesian(A, (one(T), θ))) for θ in angles]; dims = 1)
+        norm(gradient * (gradient \ ∂s) - ∂s, Inf) / norm(∂s, Inf)
+    end
+    @test residual(B) ≤ 100 * eps(T)
+    @test residual(default) > 1e-4
+
+    # the default constructor takes the Greville points, and so does an inheritance from it on
+    # the same angular basis
+    circle(f) = f.(nodes(angular(12)))
+    x = (one(T), T(1.3))
+    @test maximum(abs,
+        pseudo_cartesian(default, x) .- (evaluate(angular(12), circle(cos), x[2]),
+            evaluate(angular(12), circle(sin), x[2]))) ≤ 8 * eps(T)
+    @test PolarSplineBasis(radial(4) ⊗ angular(6), coarse) ==
+          PolarSplineBasis(radial(4), angular(6))
+
+    # equality and hash see the pole functions
+    @test B != default
+    @test hash(B) != hash(default)
+    again = PolarSplineBasis(radial(4) ⊗ angular(12), coarse)
+    @test B == again
+    @test hash(B) == hash(again)
+    @test isequal(B, again)
+    # with an equal chart, the parents still count
+    other = PolarSplineBasis(radial(8) ⊗ angular(12), coarse)
+    @test B != other
+    @test hash(B) != hash(other)
+    # each of the two splines counts
+    for name in (:cosθ, :sinθ)
+        mirrored = PolarSplineBasis(radial(4) ⊗ angular(12), coarse)
+        getfield(mirrored, name) .*= -1
+        @test B != mirrored
+        @test hash(B) != hash(mirrored)
+    end
+end
+
+@testset "$(rpad("the pole functions of a coarse basis: types and refusals",80))" begin
+    radial, angular = BSplineBasis(UniformMesh(4, 1), 3),
+    PeriodicBSplineBasis(UniformMesh(6, 2π), 3)
+    coarse = PolarSplineBasis(radial, angular)
+    fine = PeriodicBSplineBasis(UniformMesh(12, 2π), 3)
+
+    # the element type is the one of the parent
+    fine32 = PeriodicBSplineBasis(UniformMesh{Float32}(12, 2π), 3)
+    B32 = PolarSplineBasis(BSplineBasis(UniformMesh{Float32}(4, 1), 3) ⊗ fine32, coarse)
+    @test B32 isa PolarSplineBasis{Float32}
+    @test pseudo_cartesian(B32, (1.0f0, 0.7f0)) isa NTuple{2, Float32}
+
+    # the radial axis of the parent is free, a condition at the rim included
+    rim = RecombinedBSplineBasis(BSplineBasis(UniformMesh(5, 1), 2), Free(), Dirichlet())
+    D = PolarSplineBasis(rim ⊗ fine, coarse)
+    @test all(pseudo_cartesian(D, (1.0, θ)) ==
+              pseudo_cartesian(PolarSplineBasis(radial ⊗ fine, coarse),
+                  (1.0, θ)) for θ in 0:6)
+
+    # an angular basis that does not hold the coarse one
+    for bad in (UniformMesh(9, 2π), UniformMesh(3 + 1, 2π), UniformMesh(12, 6))
+        @test_throws r"^ArgumentError: no prolongation .* mesh" PolarSplineBasis(
+            radial ⊗ PeriodicBSplineBasis(bad, 3), coarse)
+    end
+    @test_throws r"^ArgumentError: no prolongation .* degree" PolarSplineBasis(
+        radial ⊗ PeriodicBSplineBasis(UniformMesh(12, 2π), 2), coarse)
+    # the guards of the default constructor hold
+    @test_throws "must be a PeriodicBSplineBasis" PolarSplineBasis(radial ⊗ radial, coarse)
+    @test_throws "radial degree" PolarSplineBasis(
+        BSplineBasis(UniformMesh(4, 1), 1) ⊗ fine, coarse)
+end
+
 @testset "$(rpad("the allocating forms return the type of the point",80))" begin
     radial = BSplineBasis(UniformMesh(10, 0 .. 1), 3)
     angular = PeriodicBSplineBasis(UniformMesh(16, 0 .. 2π), 3)

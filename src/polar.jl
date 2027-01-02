@@ -41,6 +41,7 @@ end
 @doc raw"""
     PolarSplineBasis(radial, angular)
     PolarSplineBasis(B::TensorProductBasis)
+    PolarSplineBasis(B::TensorProductBasis, coarse::PolarSplineBasis)
 
 The polar spline space on the parameter square ``[a,b] \times [c,c+L)``, whose left radial
 endpoint ``s = a`` is a **pole**: one point of the physical domain, reached from every angle.
@@ -146,6 +147,34 @@ zero, so ``\sum_k \Psi_k = \sum_j (N_1 + N_2) M_j`` and the whole basis is still
 **partition of unity**. Any other radius spans the same three-dimensional space and is only a
 worse-conditioned basis of it. See [`pole_triangle`](@ref).
 
+# Refinement
+
+The two angular splines ``C`` and ``S`` come from the Greville abscissae of the angular basis, so
+a refined angular mesh gives two other splines, and its polar space does not contain the coarse
+one. `PolarSplineBasis(B, coarse)` builds the polar space of `B` with the ``C`` and ``S`` of
+`coarse` instead: their coefficients ``\cos\theta_j`` and ``\sin\theta_j`` are carried to the
+angular basis of `B` by [`prolongation_matrix`](@ref), and everything above holds with the carried
+values in their place. The angular basis of `coarse` must be nested in the one of `B`, and an
+`ArgumentError` says so where it is not. The radial axis of `B` is free, but
+[`prolongation_matrix`](@ref) from `coarse` needs it to be nested too.
+
+```jldoctest
+julia> polar(n) = BSplineBasis(UniformMesh(n, 0 .. 1), 3) ⊗
+                  PeriodicBSplineBasis(UniformMesh(2n, 0 .. 2π), 3);
+
+julia> coarse = PolarSplineBasis(polar(4)); fine = PolarSplineBasis(polar(8), coarse);
+
+julia> all(pseudo_cartesian(fine, (0.5, 0.7)) .≈ pseudo_cartesian(coarse, (0.5, 0.7)))
+true
+
+julia> fine == PolarSplineBasis(polar(8))      # the same parent, other pole functions
+false
+```
+
+Two polar bases are equal where their parents and the coefficients of ``C`` and ``S`` are equal.
+The coefficients are compared without a tolerance, so one refinement step and two steps to the same
+mesh can give bases that are not equal; [`prolongation_matrix`](@ref) compares them to round-off.
+
 # Indexing and coefficients
 
 The index set is **not** a product, so a spline in this basis carries a coefficient
@@ -205,7 +234,9 @@ struct PolarSplineBasis{T, PT <: TensorProductBasis{T, 2}} <: AbstractSplineBasi
     cosθ::Vector{T}
     sinθ::Vector{T}
 
-    function PolarSplineBasis(parent::PT) where {T, PT <: TensorProductBasis{T, 2}}
+    function PolarSplineBasis(parent::PT,
+            coarse::Union{Nothing, PolarSplineBasis} = nothing) where {
+            T, PT <: TensorProductBasis{T, 2}}
         radial, angular = bases(parent)
 
         _pole_end_is_clamped(radial) || throw(ArgumentError(
@@ -255,7 +286,11 @@ struct PolarSplineBasis{T, PT <: TensorProductBasis{T, 2}} <: AbstractSplineBasi
         # out of the second constraint above.
         dN2 = evaluate(radial, 2, a, 1)
 
-        θ = nodes(angular)
+        # The coefficients of the chart splines C and S; see `pseudo_cartesian`. They are
+        # fixed for the basis and a per-point rebuild is O(Nθ) in a routine called once per
+        # quadrature point.
+        cosθ, sinθ = _pole_splines(angular, coarse)
+
         # π is rounded in `T`, so a type wider than `Float64` keeps its full accuracy here.
         ψ = T[2 * (k - 1) * T(π) / 3 for k in 1:3]
 
@@ -263,18 +298,23 @@ struct PolarSplineBasis{T, PT <: TensorProductBasis{T, 2}} <: AbstractSplineBasi
         r = 2 / dN2
         triangle = T[k == 1 ? r * cos(ψ[j]) : r * sin(ψ[j]) for j in 1:3, k in 1:2]
 
-        λ = T[(1 + cos(ψ[k] - θ[j])) / 3 for k in 1:3, j in 1:Nθ]
+        λ = T[(1 + cos(ψ[k]) * cosθ[j] + sin(ψ[k]) * sinθ[j]) / 3 for k in 1:3, j in 1:Nθ]
 
         R = _polar_recombination(λ, Ns, Nθ)
 
-        # The coefficients of the chart splines C and S; see `pseudo_cartesian`. They are
-        # fixed for the basis and a per-point rebuild is O(Nθ) in a routine called once per
-        # quadrature point.
-        cosθ = T[cos(θj) for θj in θ]
-        sinθ = T[sin(θj) for θj in θ]
-
         new{T, PT}(parent, λ, R, triangle, cosθ, sinθ)
     end
+end
+
+# The coefficients of the two angular splines at the pole: the cosine and the sine of the
+# Greville points, or the coefficients of the splines of `coarse` in the refined angular basis.
+function _pole_splines(angular::AbstractBSplineBasis{T}, ::Nothing) where {T}
+    θ = nodes(angular)
+    return (T[cos(θj) for θj in θ], T[sin(θj) for θj in θ])
+end
+function _pole_splines(angular::AbstractBSplineBasis{T}, coarse::PolarSplineBasis) where {T}
+    P = prolongation_matrix(angular, bases(coarse)[2])
+    return (Vector{T}(P * coarse.cosθ), Vector{T}(P * coarse.sinθ))
 end
 
 function PolarSplineBasis(radial::AbstractBSplineBasis, angular::AbstractBSplineBasis)
@@ -351,7 +391,9 @@ space is ``C^1`` at the pole, with
 C = \sum_j \cos \theta_j \, M_j , \qquad S = \sum_j \sin \theta_j \, M_j
 ```
 
-the angular splines whose coefficients are the cosine and sine of the Greville abscissae.
+the angular splines whose coefficients are the cosine and sine of the Greville abscissae. A basis
+built with `PolarSplineBasis(parent, coarse)` has the ``C`` and ``S`` of `coarse`, and therefore the
+chart of `coarse`.
 
 ``C`` and ``S`` are splines rather than the trigonometric functions themselves, and that is
 the point: ``\cos\theta`` is not in the angular spline space, so a chart built from it would
@@ -420,8 +462,12 @@ function Base.show(io::IO, B::PolarSplineBasis{T}) where {T}
     print(io, ", pole triangle of 3 for 2×", nbasis(angular), ")")
 end
 
-Base.:(==)(B1::PolarSplineBasis, B2::PolarSplineBasis) = (B1.parent == B2.parent)
-Base.hash(B::PolarSplineBasis, h::UInt) = hash(B.parent, hash(:PolarSplineBasis, h))
+function Base.:(==)(B1::PolarSplineBasis, B2::PolarSplineBasis)
+    (B1.parent == B2.parent && B1.cosθ == B2.cosθ && B1.sinθ == B2.sinθ)
+end
+function Base.hash(B::PolarSplineBasis, h::UInt)
+    hash(B.parent, hash(B.cosθ, hash(B.sinθ, hash(:PolarSplineBasis, h))))
+end
 
 ## ---------------------------------------------------------------------------------------
 ## Evaluation
