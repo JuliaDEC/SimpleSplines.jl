@@ -18,6 +18,7 @@ if "core" in GROUPS
     @safetestset "Spline quadrature" include("quadrature.jl")
     @safetestset "Tensor products" include("tensorproduct.jl")
     @safetestset "Polar splines" include("polar.jl")
+    @safetestset "Prolongation" include("prolongation.jl")
     @safetestset "Caller-held workspaces" include("integration/workspaces.jl")
     @safetestset "DeRhamComplex" include("derham.jl")
 end

@@ -20,6 +20,7 @@ The package provides:
   - tensor-product bases and quadratures in any number of dimensions,
     [`TensorProductBasis`](@ref) and [`TensorProductQuadrature`](@ref), and polar bases
     that are ``C^1`` at the pole in the pseudo-Cartesian chart, [`PolarSplineBasis`](@ref);
+  - the exact transfer of the coefficients to a refined basis, [`prolongation_matrix`](@ref);
   - spline functions, [`Spline`](@ref) and [`SplineDerivative`](@ref), and a two-dimensional
     discrete de Rham complex, [`DeRhamComplex`](@ref).
 """
@@ -33,8 +34,9 @@ using LinearAlgebra: LinearAlgebra, Diagonal, Factorization, Hermitian, I, LU, S
                      mul!, norm, transpose!
 using QuadratureRules: QuadratureRules, gauss_legendre_nodes, gauss_legendre_weights
 using Random: Random, Xoshiro
-using SparseArrays: SparseArrays, SparseMatrixCSC, dropzeros!, nonzeros, nzrange, rowvals,
-                    sparse
+using SparseArrays: SparseArrays, SparseMatrixCSC, SparseVector, dropzeros!, nonzeros,
+                    nzrange,
+                    rowvals, sparse, sparsevec, spzeros
 
 import Base: *
 
@@ -111,6 +113,10 @@ export PolarSplineBasis, PolarSplineQuadrature
 export pole, pole_triangle, pseudo_cartesian, parent_coefficients
 
 include("polar.jl")
+
+export prolongation_matrix
+
+include("prolongation.jl")
 
 export Spline, SplineDerivative, coefficients, derivative
 
