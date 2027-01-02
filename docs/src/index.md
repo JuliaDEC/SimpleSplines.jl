@@ -9,9 +9,10 @@ quadrature and assembly a Galerkin discretisation needs.
 
 The package is deliberately small: one family of bases, one assembly table, and the mass,
 stiffness, derivative and variable-coefficient matrices as single weighted contractions of
-that table. What it is *not* is a curve- and surface-modelling library — there are no NURBS,
-no knot insertion, no degree elevation and no least-squares fitting of data. What it is for
-is discretising a differential equation and then solving with the result.
+that table. What it is *not* is a curve- and surface-modelling library — there are no NURBS and
+no least-squares fitting of data, and knots are inserted for one purpose, the exact transfer of a
+function to a refined basis. What it is for is discretising a differential equation and then
+solving with the result.
 
 ## What it provides
 
@@ -25,6 +26,7 @@ is discretising a differential equation and then solving with the result.
 | **Tensor products** | [`TensorProductBasis`](@ref) and [`TensorProductQuadrature`](@ref) in any number of dimensions, with degree, mesh, domain and boundary condition **per axis** |
 | **De Rham complex** | [`DeRhamComplex`](@ref) (2D `H(curl)` and rotated `H(div)`) with sparse incidence matrices and Greville projectors [`project_0form`](@ref), [`project_1form`](@ref), [`project_2form`](@ref) that commute for boundary-compatible smooth functions up to the accuracy of the histopolation quadrature |
 | **Functions** | [`Spline`](@ref), [`SplineDerivative`](@ref), [`l2_projection`](@ref) |
+| **Refinement** | [`prolongation_matrix`](@ref), the exact transfer of the coefficients to a refined basis |
 | **Particle path** | [`findcell`](@ref) and [`evaluate_all!`](@ref), allocation-free, for depositing onto the basis |
 
 ## Installation
@@ -104,8 +106,8 @@ for boundary-compatible smooth functions up to the accuracy of the histopolation
     Products](@ref theory-tensorproduct) for the Kronecker structure.
   - **Usage** — [Meshes](@ref usage-meshes), [Bases](@ref usage-bases), [Boundary
     Conditions](@ref usage-boundary), [Assembly](@ref usage-assembly), [Tensor Products](@ref
-    usage-tensorproduct) and [Splines](@ref usage-splines) give the constructors, the
-    accessors and the traps.
+    usage-tensorproduct), [Splines](@ref usage-splines) and [Refinement](@ref usage-refinement)
+    give the constructors, the accessors and the traps.
   - **[Gallery](@ref)** — nine solved problems with their measured errors.
   - **[Library](@ref)** — every exported name.
 
