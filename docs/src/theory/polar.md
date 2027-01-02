@@ -179,8 +179,8 @@ fig
 Let the two axes be refined, with the prolongation matrices ``P_s`` and ``P_\theta`` of
 [the one-dimensional bases](@ref theory-refinement). Write ``a_j`` and ``b_j`` for the coefficients
 of ``C`` and ``S``, which are ``\cos\theta_j`` and ``\sin\theta_j`` above, and a tilde for the fine
-space. The derivation below proves the statements `prop:polar-nested` of the note
-that the one-dimensional section cites.
+space. The derivation below proves the proposition `prop:polar-nested` of the note that the
+one-dimensional section cites.
 
 **When the spaces are nested.** For the splines ``u`` of a polar space, ``u(a,\theta)`` is constant
 and ``\partial_s u(a,\theta)`` runs through the span of ``C`` and ``S``, and these two conditions
