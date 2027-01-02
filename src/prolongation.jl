@@ -62,8 +62,9 @@ breaks by the jump.
 
 The angular splines at the pole of two polar bases count as the same where their coefficients in
 the fine angular basis, of degree ``q``, differ by at most ``8 (q + 1) \varepsilon`` plus the largest
-difference between a coarse angular break and its fine one, so two default bases on very fine
-angular meshes, whose splines differ by less than this, are accepted.
+difference between a coarse angular break and its fine one and one unit in the last place of the
+larger end of the angular interval, so two default bases on very fine angular meshes, whose splines
+differ by less than this, are accepted. Here ``\varepsilon`` counts the types of the angular axes too.
 
 The element type is the promotion of the types of the two bases, and two integer types give a
 floating-point matrix, in `Float64` for `Int`.
@@ -108,8 +109,14 @@ function prolongation_matrix(fine::PolarSplineBasis, coarse::PolarSplineBasis)
     # Each inherited value carries the rounding of one convex combination of `degree + 1`
     # terms per refinement. Where two angular meshes differ only in the rounding of their
     # breaks, their Greville points differ by at most as much, and so do the cosines.
-    shift = norm(breakpoints(fθ)[_match_breaks(fθ, cθ)] - breakpoints(cθ), Inf)
-    tol = 8 * (degree(fθ) + 1) * _epsilon(fine, coarse) + shift
+    # A mesh between the two in a chain of refinements can round the breaks differently even
+    # where theirs agree, by one unit in the last place of the larger end.
+    x = breakpoints(fθ)
+    shift = norm(x[_match_breaks(fθ, cθ)] - breakpoints(cθ), Inf) +
+            _epsilon(fθ, cθ, max(abs(x[begin]), abs(x[end])))
+    # An angular axis can be coarser in precision than the basis, which has the promoted type.
+    ε = max(_epsilon(fine, coarse), _epsilon(fθ, cθ))
+    tol = 8 * (degree(fθ) + 1) * ε + shift
     (norm(Pθ * coarse.cosθ - fine.cosθ, Inf) ≤ tol &&
      norm(Pθ * coarse.sinθ - fine.sinθ, Inf) ≤ tol) || _not_nested(fine, coarse,
         "the two angular splines at the pole differ; build the fine basis with " *
@@ -153,9 +160,10 @@ end
 ## The breaks
 ## ---------------------------------------------------------------------------------------
 
-_epsilon(::Type{T}) where {T} = eps(T)
-_epsilon(::Type{T}) where {T <: Union{Integer, Rational}} = zero(T)
-_epsilon(fine, coarse) = max(_epsilon(eltype(fine)), _epsilon(eltype(coarse)))
+# The spacing of the numbers at `z`, in the coarser of the two precisions.
+_epsilon(::Type{T}, z) where {T} = eps(T(z))
+_epsilon(::Type{T}, z) where {T <: Union{Integer, Rational}} = zero(T)
+_epsilon(fine, coarse, z = 1) = max(_epsilon(eltype(fine), z), _epsilon(eltype(coarse), z))
 
 # The distance within which a coarse break is a break of the fine mesh.
 function _break_tolerance(fine, coarse)

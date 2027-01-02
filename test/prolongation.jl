@@ -284,6 +284,51 @@ end
         end
     end
 
+    # Far from zero the breaks of a middle mesh are rounded more coarsely, and the breaks of the
+    # first and the last mesh can agree all the same. `R` is the type of the radial axis.
+    axes_from = [(Float32, Float32, 100), (Float64, Float64, 100), (Float64, Float32, 0),
+        (Float64, Float32, 100), (Float32, Float64, 0)]
+    for (R, T, a) in axes_from, n in 6:9, factors in ((3, 3, 3), (7, 3))
+        disk(m) = BSplineBasis(UniformMesh{R}(2, 1), 2) ⊗
+                  PeriodicBSplineBasis(UniformMesh{T}(m, a .. a + 2π), 1)
+        coarse = PolarSplineBasis(disk(n))
+        fine = coarse
+        for m in n .* cumprod(factors)
+            fine = PolarSplineBasis(disk(m), fine)
+            @test prolongation_matrix(fine, coarse) isa SparseMatrixCSC{promote_type(R, T)}
+        end
+    end
+
+    # The bound on one mesh, at degree 1: 16 eps, and one unit in the last place of the larger
+    # end, which is 4 eps on both sides of zero and nothing for an integer mesh.
+    pole(z, q = 1) = PolarSplineBasis(BSplineBasis(UniformMesh(2, 1), 2), torus(z, q))
+    function moved(B, δ)
+        j = argmin(abs.(B.cosθ))
+        B.cosθ[j] += δ
+        return B
+    end
+    for y in (range(0, 2π; length = 9), range(-2π, 0; length = 9))
+        @test prolongation_matrix(moved(pole(y), 19eps()), pole(y)) isa SparseMatrixCSC
+        @test_throws "pole" prolongation_matrix(moved(pole(y), 22eps()), pole(y))
+        # the coarser precision of the angular axes sets both terms, in either order
+        z = Float32.(y)
+        @test prolongation_matrix(moved(pole(y), 18eps(Float32)), pole(z)) isa
+              SparseMatrixCSC
+        @test prolongation_matrix(moved(pole(z), 18eps(Float32)), pole(y)) isa
+              SparseMatrixCSC
+    end
+    # a break that moves by 19 eps adds as much
+    y = collect(range(0, 2π; length = 9))
+    x = copy(y)
+    x[4] += 3eps() * 2π
+    near(δ) = (B = pole(x); B.cosθ .= pole(y).cosθ; B.sinθ .= pole(y).sinθ; moved(B, δ))
+    @test prolongation_matrix(near(30eps()), pole(y)) isa SparseMatrixCSC
+    @test_throws "pole" prolongation_matrix(near(45eps()), pole(y))
+    whole() = PolarSplineBasis(BSplineBasis(UniformMesh(2, 1), 2),
+        PeriodicBSplineBasis(GeneralMesh{Int}(0:6), 1))
+    @test prolongation_matrix(moved(whole(), 15eps()), whole()) isa SparseMatrixCSC
+    @test_throws "pole" prolongation_matrix(moved(whole(), 18eps()), whole())
+
     # each of the two splines counts
     for name in (:cosθ, :sinθ)
         mirrored = polar(6)

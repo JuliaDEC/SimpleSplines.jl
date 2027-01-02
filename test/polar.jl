@@ -524,6 +524,17 @@ end
     B32 = PolarSplineBasis(BSplineBasis(UniformMesh{Float32}(4, 1), 3) ⊗ fine32, coarse)
     @test B32 isa PolarSplineBasis{Float32}
     @test pseudo_cartesian(B32, (1.0f0, 0.7f0)) isa NTuple{2, Float32}
+    # also where the angular axis has another type
+    whole(y) = PeriodicBSplineBasis(GeneralMesh{Int}(y), 1)
+    first_mesh = PolarSplineBasis(radial, whole([0, 2, 4, 6]))
+    @test first_mesh isa PolarSplineBasis{Float64}
+    @test first_mesh.cosθ == cos.(nodes(whole([0, 2, 4, 6])))
+    halved = PolarSplineBasis(radial ⊗ whole(0:6), first_mesh)
+    @test maximum(abs, pseudo_cartesian(halved, (1.0, 2.5)) .-
+                       pseudo_cartesian(first_mesh, (1.0, 2.5))) ≤ 40 * eps()
+    mixed = PolarSplineBasis(radial ⊗ fine32, coarse)
+    @test maximum(abs, mixed.cosθ - PolarSplineBasis(radial ⊗ fine, coarse).cosθ) ≤
+          8 * eps(Float32)
 
     # the radial axis of the parent is free, a condition at the rim included
     rim = RecombinedBSplineBasis(BSplineBasis(UniformMesh(5, 1), 2), Free(), Dirichlet())

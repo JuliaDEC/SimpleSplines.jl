@@ -289,7 +289,7 @@ struct PolarSplineBasis{T, PT <: TensorProductBasis{T, 2}} <: AbstractSplineBasi
         # The coefficients of the chart splines C and S; see `pseudo_cartesian`. They are
         # fixed for the basis and a per-point rebuild is O(Nθ) in a routine called once per
         # quadrature point.
-        cosθ, sinθ = _pole_splines(angular, coarse)
+        cosθ, sinθ = _pole_splines(T, angular, coarse)
 
         # π is rounded in `T`, so a type wider than `Float64` keeps its full accuracy here.
         ψ = T[2 * (k - 1) * T(π) / 3 for k in 1:3]
@@ -308,11 +308,12 @@ end
 
 # The coefficients of the two angular splines at the pole: the cosine and the sine of the
 # Greville points, or the coefficients of the splines of `coarse` in the refined angular basis.
-function _pole_splines(angular::AbstractBSplineBasis{T}, ::Nothing) where {T}
+# `T` is the type of the polar basis; the angular axis can have another one.
+function _pole_splines(::Type{T}, angular, ::Nothing) where {T}
     θ = nodes(angular)
     return (T[cos(θj) for θj in θ], T[sin(θj) for θj in θ])
 end
-function _pole_splines(angular::AbstractBSplineBasis{T}, coarse::PolarSplineBasis) where {T}
+function _pole_splines(::Type{T}, angular, coarse::PolarSplineBasis) where {T}
     P = prolongation_matrix(angular, bases(coarse)[2])
     return (Vector{T}(P * coarse.cosθ), Vector{T}(P * coarse.sinθ))
 end
