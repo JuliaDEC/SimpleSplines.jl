@@ -197,6 +197,19 @@ end
         @test maximum(abs, sum(Pp; dims = 2) .- 1) ≤ 8 * eps(T)
         @test mismatch(Xoshiro(13), fp, cp, line(Xoshiro(14), T, 20)) ≤ 20
     end
+
+    # mixed rational fine / float coarse insertion does not overflow fixed-width rationals
+    a, b = 1 // 11, 9 // 13
+    τ = 1 // 3 + 1 // 10^17
+    for p in (1, 2)
+        f = BSplineBasis(GeneralMesh{Rational{Int64}}([0, a, τ, b, 1]), p)
+        c = BSplineBasis(GeneralMesh{Float64}([0, a, b, 1]), p)
+        P = @inferred prolongation_matrix(f, c)
+        @test P isa SparseMatrixCSC{Float64, Int}
+        @test minimum(nonzeros(P)) ≥ 0
+        @test maximum(abs, sum(P; dims = 2) .- 1) ≤ 8 * eps(Float64)
+        @test mismatch(Xoshiro(15), f, c, line(Xoshiro(16), Float64, 20)) ≤ 20
+    end
 end
 
 @testset "$(rpad("prolongation: tensor products, $T",80))" for T in (Float32, Float64)

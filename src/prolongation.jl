@@ -229,8 +229,9 @@ function _prolongation_matrix(fine::AbstractBSplineBasis{T},
         rows = _elevate(rows, q)
     end
     # The breaks so far, in the values of the fine mesh, which the fine functions are built on.
-    # Keep rational fine breaks exact when `R` is floating-point so distinct breaks cannot collapse.
-    BT = (T <: Rational && !(R <: Rational)) ? T : R
+    # Keep rational fine breaks exact in `Rational{BigInt}` when `R` is floating-point so
+    # distinct breaks cannot collapse and intermediate sums or quotients cannot overflow `T`.
+    BT = (T <: Rational && !(R <: Rational)) ? Rational{BigInt} : R
     x = Vector{BT}(breakpoints(fine))
     y = x[m]
     for i in setdiff(eachindex(x), m)
