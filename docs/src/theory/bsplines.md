@@ -279,6 +279,174 @@ Dirichlet-recombined basis keeps nothing at all, because every one of its functi
 at the ends. This decides which moments an ``L^2`` projection preserves, so it is not a matter
 of taste — see [Boundary Conditions](@ref theory-boundary).
 
+## [Refinement](@id theory-refinement)
+
+A spline keeps its function when its basis is refined, if the coarse space is a subspace of the
+fine one. This section derives the matrix that carries the coefficients, which
+[`prolongation_matrix`](@ref) returns, and the condition for it. The statements are proved here.
+The labels in parentheses are those of the note that holds the derivations of the plasma
+equilibrium packages.
+
+### Marsden's identity
+
+Let ``(x_j)`` be a knot vector of degree ``p`` and put ``\Psi_j^p(y) = \prod_{i=1}^{p} (y - x_{j+i})``.
+Then, for every ``x`` of the domain and every ``y`` (`lem:marsden`),
+
+```math
+(y - x)^p = \sum_j \Psi_j^p(y) \, \phi_j^p(x) .
+```
+
+For ``p = 0`` this is the partition of unity. For the step from ``p-1`` to ``p``, insert the
+Cox-de Boor recursion and collect the factor of ``\phi_j^{p-1}``:
+
+```math
+w_j^p \Psi_j^p + (1 - w_j^p) \Psi_{j-1}^p
+  = \Psi_j^{p-1} \left[ w_j^p (y - x_{j+p}) + (1 - w_j^p) (y - x_j) \right]
+  = \Psi_j^{p-1} \, (y - x) ,
+```
+
+since ``w_j^p x_{j+p} + (1 - w_j^p) x_j = x``. The sum over ``j`` is ``(y-x)`` times the identity of
+degree ``p-1``.
+
+On one nonempty knot span only ``p+1`` of the ``\phi_j^p`` are nonzero. For ``p+1`` different values
+of ``x`` in the span the polynomials ``(y-x)^p`` are a basis of ``\mathbb{P}_p``, by the determinant of
+Vandermonde, and the ``p+1`` functions ``\Psi_j^p`` of the span generate them. So these ``\Psi_j^p``
+are independent, and in the same way the ``\phi_j^p`` are.
+
+### Insertion of a knot
+
+Insert one knot ``\tau`` into the span ``x_k \le \tau < x_{k+1}``, inside the domain, for
+``p \ge 1``. Let ``\tilde\phi_j^p`` be the B-splines on the new knots, and let
+
+```math
+\alpha_j = \begin{cases}
+  1 , & j \le k - p , \\
+  \dfrac{\tau - x_j}{x_{j+p} - x_j} , & k - p < j \le k , \\
+  0 , & j > k .
+\end{cases}
+```
+
+Then (`prop:insertion`) the function ``\sum_j \hat{u}_j \phi_j^p`` has the fine coefficients
+
+```math
+\tilde{u}_j = \alpha_j \, \hat{u}_j + (1 - \alpha_j) \, \hat{u}_{j-1} .
+```
+
+This is the algorithm of Boehm [Boehm:1980:InsertingNewKnots](@cite). To derive it, compare
+Marsden's identity on both knot vectors. The new knots are ``\tilde{x}_j = x_j`` for ``j \le k``,
+``\tilde{x}_{k+1} = \tau`` and ``\tilde{x}_j = x_{j-1}`` after it. The polynomials of the new knots
+are
+
+```math
+\tilde\Psi_j^p = \alpha_j \Psi_j^p + (1 - \alpha_j) \Psi_{j-1}^p .
+```
+
+For ``j \le k-p`` and ``j > k`` the knots of ``\tilde\Psi_j^p`` are those of ``\Psi_j^p`` and of
+``\Psi_{j-1}^p``. In between, all three have the common factor ``\prod_{i=1}^{p-1}(y - x_{j+i})``,
+and what is left is ``y - \tau = \alpha_j (y - x_{j+p}) + (1 - \alpha_j)(y - x_j)``, which defines
+``\alpha_j``. So
+
+```math
+\sum_j \Psi_j^p \phi_j^p = \sum_j \tilde\Psi_j^p \tilde\phi_j^p
+  = \sum_j \Psi_j^p \left[ \alpha_j \tilde\phi_j^p + (1 - \alpha_{j+1}) \tilde\phi_{j+1}^p \right] .
+```
+
+The bracket vanishes outside the support of ``\phi_j^p``. On each span the same ``p+1`` independent
+``\Psi_j^p`` remain on both sides, so the factors agree,
+
+```math
+\phi_j^p = \alpha_j \tilde\phi_j^p + (1 - \alpha_{j+1}) \tilde\phi_{j+1}^p ,
+```
+
+and collecting ``\tilde\phi_j^p`` in ``\sum_j \hat{u}_j \phi_j^p`` gives the formula.
+
+One insertion changes ``p`` coefficients and moves the later ones by one. For ``p = 0`` nothing is
+combined: the cell that is divided gives its value to both halves. Several knots are inserted one
+after another, and the matrices multiply. Because the fine functions are independent, a function has
+one vector of fine coefficients, so the product does not depend on the order.
+
+Three properties follow, and the package relies on them:
+
+* **No entry of the matrix is negative and each row sums to one**, because every step is a convex
+  combination, ``0 \le \alpha_j \le 1``. The matrix does not amplify the coefficients or their
+  errors. Both weights are computed as quotients of sums of positive distances, so the signs hold in
+  floating-point arithmetic too.
+* **A row has at most ``p+1`` entries**, because on one span of the fine mesh, which lies in one
+  coarse span, only ``p+1`` coarse functions are nonzero, and the coefficients of the fine functions
+  there depend on them alone.
+* **The transpose restricts a gradient**, by the chain rule.
+
+```@example theory
+coarse, fine = BSplineBasis(UniformMesh(3, 0 .. 1), 2), BSplineBasis(UniformMesh(6, 0 .. 1), 2)
+Matrix(prolongation_matrix(fine, coarse))
+```
+
+### Periodic splines
+
+On the periodic continuation of the knots, a knot ``\tau`` is inserted together with its translates
+``\tau + rL`` (`prop:periodic`). One insertion changes the coefficients ``k-p+1`` to ``k``. These
+are ``p < n`` consecutive indices, so the changes of two translates do not overlap, and the formula
+above holds with the indices taken modulo ``n``. A distance ``\tau - x_j`` or ``x_{j+p} - \tau``
+that crosses the seam is the sum of the two parts on its sides.
+
+### Which spaces are nested
+
+Let ``\mathcal{S}`` and ``\mathcal{S}'`` be clamped spline spaces of the degrees ``p`` and ``p'`` on
+the same interval, in which the interior knot ``\tau`` has the multiplicities ``\mu_\tau`` and
+``\mu'_\tau``, zero where it is no knot. Then (`cor:nested`)
+
+```math
+\mathcal{S} \subset \mathcal{S}'
+\quad\Longleftrightarrow\quad
+p' \ge p \ \text{ and } \ \mu'_\tau \ge \mu_\tau + p' - p
+\ \text{ for every interior knot } \tau \text{ of } \mathcal{S} .
+```
+
+A spline of ``\mathcal{S}`` is ``\mathcal{C}^{p-\mu_\tau}`` at ``\tau``, and ``\mathcal{S}'`` holds all
+piecewise polynomials of degree ``p'`` that are ``\mathcal{C}^{p'-\mu'_\tau}`` there. The condition says
+``p' - \mu'_\tau \le p - \mu_\tau``, so it is sufficient. It is also necessary: ``x^p`` is in
+``\mathcal{S}``, and it is in ``\mathcal{S}'`` only if ``p' \ge p``; the truncated power
+``\max(x - \tau, 0)^{p - \mu_\tau + 1}`` is in ``\mathcal{S}``, and its derivative of order
+``p - \mu_\tau + 1`` jumps at ``\tau``.
+
+A [`Mesh`](@ref) has no repeated break, so here every interior knot has the multiplicity one, and
+two cases remain:
+
+* **Equal degrees.** Each interior knot of the coarse space is a knot of the fine one. The numbers
+  of cells do not decide it, so the breaks are compared, up to the rounding with which two meshes
+  compute them.
+* **A higher degree.** The condition ``1 \ge 1 + p' - p`` fails at every interior knot, so the coarse
+  space has none: it is ``\mathbb{P}_p`` on one cell.
+
+### A higher degree on one cell
+
+On one cell the clamped basis is the Bernstein basis
+``\phi_j^p = \binom{p}{j-1} t^{j-1} (1-t)^{p-j+1}`` with ``t = (x-a)/(b-a)``. Multiply it by
+``1 = (1-t) + t``:
+
+```math
+\phi_j^p = \frac{p+2-j}{p+1} \, \phi_j^{p+1} + \frac{j}{p+1} \, \phi_{j+1}^{p+1} .
+```
+
+Collecting ``\phi_j^{p+1}`` gives the coefficients of degree ``p+1``,
+
+```math
+\tilde{u}_j = \frac{j-1}{p+1} \, \hat{u}_{j-1} + \frac{p+2-j}{p+1} \, \hat{u}_j ,
+\qquad 1 \le j \le p+2 ,
+```
+
+again a convex combination. The package raises the degree by one at a time, and inserts the breaks
+of the fine mesh at the degree that results.
+
+```@example theory
+Matrix(prolongation_matrix(BSplineBasis(UniformMesh(1, 0 .. 1), 3),
+    BSplineBasis(UniformMesh(1, 0 .. 1), 2)))
+```
+
+On a tensor product the matrix is the Kronecker product of the matrices of the axes, in reverse
+order because `vec` runs the first axis fastest. The polar space has its own rule; see
+[its refinement](@ref theory-polar-refinement).
+
 ## Two conventions to know
 
 **Cells are half-open, except the last.** ``\phi^0_j`` is the indicator of

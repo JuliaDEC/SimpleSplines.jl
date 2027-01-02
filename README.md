@@ -25,9 +25,12 @@ there; the polar basis replaces the first two radial rows with three functions s
 constants and linears of a chart at the pole, which makes the space C¹ across it by
 construction. That space carries its own assembly and a boundary condition on the rim.
 
-It is not a curve- and surface-modelling library: there are no NURBS, no knot insertion, no
-degree elevation and no least-squares fitting of data. It is for discretising a differential
-equation and then solving with the result.
+A spline can be carried to a refined basis without a change of the function, for all of these
+bases but the recombined ones.
+
+It is not a curve- and surface-modelling library: there are no NURBS and no least-squares
+fitting of data. It is for discretising a differential equation and then solving with the
+result.
 
 ## Installation
 

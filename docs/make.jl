@@ -38,7 +38,8 @@ makedocs(;
             "Assembly" => "usage/quadrature.md",
             "Tensor Products" => "usage/tensorproduct.md",
             "Polar Splines" => "usage/polar.md",
-            "Splines" => "usage/splines.md"
+            "Splines" => "usage/splines.md",
+            "Refinement" => "usage/refinement.md"
         ],
         "Gallery" => "gallery.md",
         "Library" => "library.md",

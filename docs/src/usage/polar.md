@@ -39,6 +39,16 @@ B = PolarSplineBasis(radial, angular)
 nbasis(B), nbasis(parent(B)), 3 + (nbasis(radial) - 2) * nbasis(angular)
 ```
 
+A second form takes a coarser polar basis and keeps its chart at the pole, which is what the exact
+transfer of a function to a finer angular mesh needs:
+
+```julia
+PolarSplineBasis(radial ⊗ angular, coarse)
+```
+
+See [Refinement](@ref usage-refinement-polar). Two polar bases with equal parents and different
+charts are not equal.
+
 ### The guards
 
 Each rejects a space the construction cannot build, rather than building a wrong one.

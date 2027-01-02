@@ -166,6 +166,12 @@ parent_coefficients
 [`recombination_matrix`](@ref) is shared with [`RecombinedBSplineBasis`](@ref) and is
 documented under [Bases](@ref) above; its polar method is listed there.
 
+## Refinement of a basis
+
+```@docs
+prolongation_matrix
+```
+
 ## Splines
 
 ```@docs

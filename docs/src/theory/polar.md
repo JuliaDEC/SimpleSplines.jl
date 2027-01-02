@@ -174,6 +174,88 @@ axislegend(ax2; position = :rt)
 fig
 ```
 
+## [Refinement](@id theory-polar-refinement)
+
+Let the two axes be refined, with the prolongation matrices ``P_s`` and ``P_\theta`` of
+[the one-dimensional bases](@ref theory-refinement). Write ``a_j`` and ``b_j`` for the coefficients
+of ``C`` and ``S``, which are ``\cos\theta_j`` and ``\sin\theta_j`` above, and a tilde for the fine
+space. The derivation below proves the statements `prop:polar-nested` of the note.
+
+**When the spaces are nested.** For the splines ``u`` of a polar space, ``u(a,\theta)`` is constant
+and ``\partial_s u(a,\theta)`` runs through the span of ``C`` and ``S``, and these two conditions
+define the space inside its parent. So the coarse polar space is in the fine one if and only if
+``C`` and ``S`` are in the span of ``\tilde{C}`` and ``\tilde{S}``.
+
+* A refinement in ``s`` alone keeps the angular basis and its Greville abscissae, so it is nested.
+* A refinement in ``\theta`` with the Greville abscissae of the fine basis is in general **not**
+  nested. On equal cells of width ``\delta = 2\pi/N_\theta``, the Fourier coefficient of
+  ``C + \mathrm{i} S = \sum_j \mathrm{e}^{\mathrm{i}\theta_j} M_j`` at the frequency ``k`` has the
+  factor ``\sum_j \mathrm{e}^{\mathrm{i} j \delta (1-k)}``, which is ``N_\theta`` for
+  ``k \equiv 1`` modulo ``N_\theta`` and zero otherwise, and a factor from ``M_j`` that vanishes only at
+  nonzero multiples of ``N_\theta``. So the frequency ``1 + N_\theta`` is present. On ``2N_\theta``
+  cells the complex span of ``\tilde{C}`` and ``\tilde{S}`` has only the frequencies
+  ``\pm 1`` modulo ``2N_\theta``, and ``1 + N_\theta`` is not one of them for ``N_\theta \ge 3``.
+* With ``\tilde{a} = P_\theta a`` and ``\tilde{b} = P_\theta b``, the splines are the same functions,
+  ``\tilde{C} = C`` and ``\tilde{S} = S``, and **every** refinement is nested.
+  `PolarSplineBasis(parent, coarse)` makes this choice.
+
+```@example polar
+inherited = PolarSplineBasis(radial ⊗ PeriodicBSplineBasis(UniformMesh(48, 0 .. 2π), 3), B)
+default = PolarSplineBasis(parent(inherited))
+chart_error(A) = maximum(
+    maximum(abs, pseudo_cartesian(A, x) .- pseudo_cartesian(B, x)) for x in pts)
+chart_error(inherited), chart_error(default)
+```
+
+**The new basis is a polar basis like any other.** The construction uses the angles only through
+``a_j`` and ``b_j``, with ``\lambda^{(2)}_{kj} = \tfrac13 (1 + a_j \cos\psi_k + b_j \sin\psi_k)``. This is
+non-negative if ``a_j^2 + b_j^2 \le 1``. The rows of ``P_\theta`` hold the weights of a mean, so each
+point ``(\tilde{a}_j, \tilde{b}_j)`` is a mean of points of the unit disc and lies in it. The sum over
+``k`` is one as before. The vectors ``\tilde{a}``, ``\tilde{b}`` and ``\mathbf{1}`` stay independent,
+because the columns of ``P_\theta`` are.
+
+**The coefficients.** Where the spaces are nested, one matrix ``P`` satisfies
+``\tilde{R} P = (P_\theta \otimes P_s) R``, because the columns of ``\tilde{R}`` are independent. An
+outer row of ``\tilde{R}``, with ``i \ge 3``, holds a single one, so the outer rows of ``P`` are the
+rows ``i \ge 3`` of ``(P_\theta \otimes P_s) R``. The three pole coefficients follow from the value and
+the derivative at the pole. Put ``\kappa = N_2'(a)``. From the values of ``\lambda``,
+
+```math
+c = \tfrac13 \sum_k \hat{u}_k , \qquad
+\alpha = \tfrac{\kappa}{3} \sum_k \hat{u}_k \cos\psi_k , \qquad
+\beta = \tfrac{\kappa}{3} \sum_k \hat{u}_k \sin\psi_k ,
+```
+
+and, since the three directions ``(\cos\psi_k, \sin\psi_k)`` sum to zero and are those of an
+equilateral triangle, the inverse is
+
+```math
+\hat{u}_k = c + \frac{2}{\kappa} \left( \alpha \cos\psi_k + \beta \sin\psi_k \right) ,
+```
+
+the value of a linear function at the vertex ``v_k`` of the pole triangle. The numbers ``c``,
+``\alpha`` and ``\beta`` belong to the function and do not change. Only ``\kappa`` does, because the
+first radial cell becomes narrower or the radial degree higher. So the three coefficients **keep
+their mean, and their differences from it are multiplied by** ``\rho = \kappa / \tilde\kappa``:
+
+```math
+\tilde{u}_k = \sum_l \left( \frac{1 - \rho}{3} + \rho \, \delta_{kl} \right) \hat{u}_l .
+```
+
+They change under a radial refinement at the pole, even though the space is nested without any
+further condition. A refinement that leaves the first radial cell alone has ``\rho = 1``.
+
+```@example polar
+finer = PolarSplineBasis(BSplineBasis(UniformMesh(24, 0 .. 1), 3), angular)
+Matrix(prolongation_matrix(finer, B)[1:3, 1:3])      # ρ = 1/2
+```
+
+**What is proved and what is measured.** The function is the same in exact arithmetic. The
+computed error is measured: the tests compare both splines for the degrees ``(2,1)``, ``(2,2)``,
+``(3,3)`` and ``(5,4)`` on random meshes, in `Float32` and `Float64`, and accept a difference of 60
+`eps` for coefficients in ``[-1,1]``. For an angular degree of one, ``C`` and ``S`` are only
+continuous, and so is the chart; the value and the radial derivative at the pole are kept as above.
+
 ## What the pole costs
 
 Two things the tensor-product layer promises are gone, and both are consequences of a pole
