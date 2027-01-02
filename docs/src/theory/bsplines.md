@@ -284,13 +284,11 @@ of taste — see [Boundary Conditions](@ref theory-boundary).
 A spline keeps its function when its basis is refined, if the coarse space is a subspace of the
 fine one. This section derives the matrix that carries the coefficients, which
 [`prolongation_matrix`](@ref) returns, and the condition for it. The statements are proved here.
-The labels in parentheses are those of the note that holds the derivations of the plasma
-equilibrium packages.
 
 ### Marsden's identity
 
 Let ``(x_j)`` be a knot vector of degree ``p`` and put ``\Psi_j^p(y) = \prod_{i=1}^{p} (y - x_{j+i})``.
-Then, for every ``x`` of the domain and every ``y`` (`lem:marsden`),
+Then, for every ``x`` of the domain and every ``y``,
 
 ```math
 (y - x)^p = \sum_j \Psi_j^p(y) \, \phi_j^p(x) .
@@ -326,7 +324,7 @@ Insert one knot ``\tau`` into the span ``x_k \le \tau < x_{k+1}``, inside the do
 \end{cases}
 ```
 
-Then (`prop:insertion`) the function ``\sum_j \hat{u}_j \phi_j^p`` has the fine coefficients
+Then the function ``\sum_j \hat{u}_j \phi_j^p`` has the fine coefficients
 
 ```math
 \tilde{u}_j = \alpha_j \, \hat{u}_j + (1 - \alpha_j) \, \hat{u}_{j-1} .
@@ -384,7 +382,7 @@ Matrix(prolongation_matrix(fine, coarse))
 ### Periodic splines
 
 On the periodic continuation of the knots, a knot ``\tau`` is inserted together with its translates
-``\tau + rL`` (`prop:periodic`). One insertion changes the coefficients ``k-p+1`` to ``k``. These
+``\tau + rL``. One insertion changes the coefficients ``k-p+1`` to ``k``. These
 are ``p < n`` consecutive indices, so the changes of two translates do not overlap, and the formula
 above holds with the indices taken modulo ``n``. A distance ``\tau - x_j`` or ``x_{j+p} - \tau``
 that crosses the seam is the sum of the two parts on its sides.
@@ -393,7 +391,7 @@ that crosses the seam is the sum of the two parts on its sides.
 
 Let ``\mathcal{S}`` and ``\mathcal{S}'`` be clamped spline spaces of the degrees ``p`` and ``p'`` on
 the same interval, in which the interior knot ``\tau`` has the multiplicities ``\mu_\tau`` and
-``\mu'_\tau``, zero where it is no knot. Then (`cor:nested`)
+``\mu'_\tau``, zero where it is no knot. Then
 
 ```math
 \mathcal{S} \subset \mathcal{S}'
@@ -403,8 +401,8 @@ p' \ge p \ \text{ and } \ \mu'_\tau \ge \mu_\tau + p' - p
 ```
 
 A spline of ``\mathcal{S}`` is ``\mathcal{C}^{p-\mu_\tau}`` at ``\tau``, and ``\mathcal{S}'`` holds **all**
-piecewise polynomials of degree ``p'`` that are ``\mathcal{C}^{p'-\mu'_\tau}`` at its interior knots
-(`prop:spline-space`). To see this, subtract from such a function its polynomial on the first cell.
+piecewise polynomials of degree ``p'`` that are ``\mathcal{C}^{p'-\mu'_\tau}`` at its interior knots.
+To see this, subtract from such a function its polynomial on the first cell.
 What remains is a unique combination of the truncated powers ``\max(x - \tau, 0)^d`` with
 ``p' - \mu'_\tau < d \le p'``, one for each derivative that can jump at ``\tau``. So these functions form
 a space of the dimension ``p' + 1 + \sum_\tau \mu'_\tau``. The clamped B-splines of ``\mathcal{S}'`` belong

@@ -558,9 +558,28 @@ end
     @test_throws r"^ArgumentError: no prolongation .* degree" PolarSplineBasis(
         radial ⊗ PeriodicBSplineBasis(UniformMesh(12, 2π), 2), coarse)
     # the guards of the default constructor hold
-    @test_throws "must be a PeriodicBSplineBasis" PolarSplineBasis(radial ⊗ radial, coarse)
-    @test_throws "radial degree" PolarSplineBasis(
+    @test_throws r"^ArgumentError: .*must be a PeriodicBSplineBasis" PolarSplineBasis(
+        radial ⊗ radial, coarse)
+    @test_throws r"^ArgumentError: .*radial degree" PolarSplineBasis(
         BSplineBasis(UniformMesh(4, 1), 1) ⊗ fine, coarse)
+
+    # signed zeros in carried pole splines are normalised so `==`, `isequal` and `hash` agree
+    ang16 = PeriodicBSplineBasis(
+        GeneralMesh{Float16}(Float16.([0.0, 1.0, nextfloat(Float64(π)), 4.0, 5.0, 2π])), 1)
+    p16 = BSplineBasis(UniformMesh{Float16}(2, 1), 2) ⊗ ang16
+    c_neg = PolarSplineBasis(BSplineBasis(UniformMesh{Float64}(2, 1), 2),
+        PeriodicBSplineBasis(
+            GeneralMesh{Float64}([0.0, 1.0, nextfloat(Float64(π)), 4.0, 5.0, 2π]), 1))
+    c_pos = PolarSplineBasis(BSplineBasis(UniformMesh{Float64}(2, 1), 2),
+        PeriodicBSplineBasis(
+            GeneralMesh{Float64}([0.0, 1.0, Float64(π), 4.0, 5.0, 2π]), 1))
+    f_neg, f_pos = PolarSplineBasis(p16, c_neg), PolarSplineBasis(p16, c_pos)
+    @test f_neg.sinθ[2] === Float16(0.0)
+    @test f_pos.sinθ[2] === Float16(0.0)
+    @test f_neg == f_pos
+    @test isequal(f_neg, f_pos)
+    @test hash(f_neg) == hash(f_pos)
+    @test haskey(Dict(f_neg => 1), f_pos)
 end
 
 @testset "$(rpad("the allocating forms return the type of the point",80))" begin

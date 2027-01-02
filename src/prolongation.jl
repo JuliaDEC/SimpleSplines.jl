@@ -126,13 +126,20 @@ function prolongation_matrix(fine::PolarSplineBasis, coarse::PolarSplineBasis)
     # The coefficients of the pole functions are the values of a linear function at the
     # vertices of the pole triangle, whose radius is 2 / N₂'(a). Their mean is the value at the
     # pole, and the differences from it scale with the radius.
-    ρ = evaluate(bases(coarse)[1], 2, pole(coarse), 1) /
-        evaluate(bases(fine)[1], 2, pole(fine), 1)
-    K = [(k == l ? (1 + 2ρ) : (1 - ρ)) / 3 for k in 1:3, l in 1:3]
+    R = promote_type(eltype(fine), eltype(coarse))
+    ρ = _pole_slope(R, bases(coarse)[1]) / _pole_slope(R, bases(fine)[1])
+    K = R[(k == l ? (1 + 2ρ) : (1 - ρ)) / 3 for k in 1:3, l in 1:3]
 
     # Every other fine function is one of the parent, and `kron` has them in the polar order.
     outer = kron(Pθ, Pr[3:end, :]) * recombination_matrix(coarse)
     return vcat(hcat(sparse(K), spzeros(eltype(outer), 3, size(outer, 2) - 3)), outer)
+end
+
+# Compute N₂'(a) in `R`: exact in `T` when the radial breaks are rational (so rounding `a`
+# cannot move it outside the domain), and evaluated at `R(a)` for floating-point breaks.
+function _pole_slope(::Type{R}, b::AbstractBSplineBasis{T}) where {R, T}
+    a = leftendpoint(domain(b))
+    T <: Rational ? R(evaluate(b, 2, a, 1)) : R(evaluate(b, 2, R(a), 1))
 end
 
 ## ---------------------------------------------------------------------------------------
@@ -222,7 +229,9 @@ function _prolongation_matrix(fine::AbstractBSplineBasis{T},
         rows = _elevate(rows, q)
     end
     # The breaks so far, in the values of the fine mesh, which the fine functions are built on.
-    x = Vector{R}(breakpoints(fine))
+    # Keep rational fine breaks exact when `R` is floating-point so distinct breaks cannot collapse.
+    BT = (T <: Rational && !(R <: Rational)) ? T : R
+    x = Vector{BT}(breakpoints(fine))
     y = x[m]
     for i in setdiff(eachindex(x), m)
         _insert_break!(rows, y, fine, x[i])
@@ -244,14 +253,14 @@ end
 
 # Boehm's insertion of the break τ, which lies strictly inside a cell. The cell is the span of
 # the knots k and k+1. The rows k-p+1 to k change, and the later ones move by one.
-function _insert_break!(rows, y, b, τ)
+function _insert_break!(rows::Vector{SparseVector{R, Int}}, y, b, τ) where {R}
     p = degree(b)
     c = searchsortedlast(y, τ)
     k = _cellspan(b, c)
     n = length(rows)
     changed = map((k - p + 1):k) do i
         l, r = _distance_from_knot(b, y, i, τ), _distance_to_knot(b, y, i + p, τ)
-        (l / (l + r)) * rows[mod1(i, n)] + (r / (l + r)) * rows[mod1(i - 1, n)]
+        R(l / (l + r)) * rows[mod1(i, n)] + R(r / (l + r)) * rows[mod1(i - 1, n)]
     end
     insert!(rows, k + 1, rows[k])
     for (i, row) in zip((k - p + 1):k, changed)

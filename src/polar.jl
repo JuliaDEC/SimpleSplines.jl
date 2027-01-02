@@ -308,14 +308,17 @@ end
 
 # The coefficients of the two angular splines at the pole: the cosine and the sine of the
 # Greville points, or the coefficients of the splines of `coarse` in the refined angular basis.
-# `T` is the type of the polar basis; the angular axis can have another one.
+# `T` is the type of the polar basis; the angular axis can have another one. Signed zeros are
+# normalised to `+0` so `==`, `isequal` and `hash` agree on the stored vectors.
+_pole_entry(::Type{T}, x) where {T} = (v = T(x); iszero(v) ? zero(T) : v)
 function _pole_splines(::Type{T}, angular, ::Nothing) where {T}
     θ = nodes(angular)
-    return (T[cos(θj) for θj in θ], T[sin(θj) for θj in θ])
+    return (T[_pole_entry(T, cos(θj)) for θj in θ], T[_pole_entry(T, sin(θj)) for θj in θ])
 end
 function _pole_splines(::Type{T}, angular, coarse::PolarSplineBasis) where {T}
     P = prolongation_matrix(angular, bases(coarse)[2])
-    return (Vector{T}(P * coarse.cosθ), Vector{T}(P * coarse.sinθ))
+    return (T[_pole_entry(T, x) for x in P * coarse.cosθ],
+        T[_pole_entry(T, x) for x in P * coarse.sinθ])
 end
 
 function PolarSplineBasis(radial::AbstractBSplineBasis, angular::AbstractBSplineBasis)

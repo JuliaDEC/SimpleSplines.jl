@@ -102,12 +102,16 @@ end
         c = basis([0, 0.5, 1], 1)
         @test prolongation_matrix(f(3.5e), c) isa SparseMatrixCSC
         @test prolongation_matrix(f(-3.5e), c) isa SparseMatrixCSC
-        @test_throws "break" prolongation_matrix(f(4.5e), c)
-        @test_throws "break" prolongation_matrix(f(-4.5e), c)
+        @test_throws r"^ArgumentError: .*is no break of the fine" prolongation_matrix(
+            f(4.5e), c)
+        @test_throws r"^ArgumentError: .*is no break of the fine" prolongation_matrix(
+            f(-4.5e), c)
         # an end of the interval is a break like any other
         @test prolongation_matrix(f(0), basis([0, 0.5, 1 + 3e], 1)) isa SparseMatrixCSC
-        @test_throws "interval" prolongation_matrix(f(0), basis([0, 0.5, 1 + 5e], 1))
-        @test_throws "interval" prolongation_matrix(f(0), basis([-5e, 0.5, 1], 1))
+        @test_throws r"^ArgumentError: .*interval of the fine mesh" prolongation_matrix(
+            f(0), basis([0, 0.5, 1 + 5e], 1))
+        @test_throws r"^ArgumentError: .*interval of the fine mesh" prolongation_matrix(
+            f(0), basis([-5e, 0.5, 1], 1))
         # the larger end sets the scale, on either side
         for (a, b) in ((-16, 1), (-1, 16)), (s, accepted) in ((60e, true), (68e, false))
 
@@ -173,6 +177,26 @@ end
     @test_throws r"^ArgumentError: .*is no break of the fine" prolongation_matrix(
         BSplineBasis(GeneralMesh{Rational{Int}}([0, 1 // 4, near, 1]), 1),
         BSplineBasis(GeneralMesh{Rational{Int}}([0, 1 // 2, 1]), 1))
+
+    # rational fine breaks that round to an endpoint in the coarse float type stay distinct
+    for (T, δ) in ((Float32, 1 // 10^9), (Float64, 1 // 10^17))
+        f = BSplineBasis(GeneralMesh{Rational{Int}}([0, 1 - δ, 1]), 2)
+        c = BSplineBasis(GeneralMesh{T}([0, 1]), 2)
+        P = @inferred prolongation_matrix(f, c)
+        @test P isa SparseMatrixCSC{T, Int}
+        @test minimum(nonzeros(P)) ≥ 0
+        @test maximum(abs, sum(P; dims = 2) .- 1) ≤ 8 * eps(T)
+        @test mismatch(Xoshiro(11), f, c, line(Xoshiro(12), T, 20)) ≤ 20
+
+        fp = PeriodicBSplineBasis(
+            GeneralMesh{Rational{Int}}([0, 1 // 3, 2 // 3, 1 - δ, 1]), 2)
+        cp = PeriodicBSplineBasis(GeneralMesh{T}([0, 1 // 3, 2 // 3, 1]), 2)
+        Pp = @inferred prolongation_matrix(fp, cp)
+        @test Pp isa SparseMatrixCSC{T, Int}
+        @test minimum(nonzeros(Pp)) ≥ 0
+        @test maximum(abs, sum(Pp; dims = 2) .- 1) ≤ 8 * eps(T)
+        @test mismatch(Xoshiro(13), fp, cp, line(Xoshiro(14), T, 20)) ≤ 20
+    end
 end
 
 @testset "$(rpad("prolongation: tensor products, $T",80))" for T in (Float32, Float64)
@@ -209,7 +233,8 @@ end
     one_cell = PolarSplineBasis(clamped(T[0, 1], p), torus(yt, q))
     higher = PolarSplineBasis(clamped(ys, p + 2) ⊗ torus(xt, q), one_cell)
     @test mismatch(rng, higher, one_cell, points) ≤ 60
-    @test_throws "pole" prolongation_matrix(PolarSplineBasis(clamped(ys, p), torus(xt, q)), coarse)
+    @test_throws r"^ArgumentError: .*splines at the pole differ" prolongation_matrix(
+        PolarSplineBasis(clamped(ys, p), torus(xt, q)), coarse)
 end
 
 @testset "$(rpad("prolongation: the element type is the promotion of the two",80))" begin
@@ -236,6 +261,33 @@ end
         @test prolongation_matrix(PolarSplineBasis(on(M, fine) ⊗ around(N, fine), disk), disk) isa
               SparseMatrixCSC{T, Int}
     end
+
+    # the polar pole block keeps the promoted precision, not the radial axis precision
+    a64 = PeriodicBSplineBasis(UniformMesh{Float64}(6, 2π), 2)
+    c16 = PolarSplineBasis(BSplineBasis(GeneralMesh{Float16}([0, 0.5, 1]), 2), a64)
+    f16 = PolarSplineBasis(BSplineBasis(GeneralMesh{Float16}([0, 0.25, 0.5, 1]), 2), a64)
+    P16 = @inferred prolongation_matrix(f16, c16)
+    @test P16 isa SparseMatrixCSC{Float64, Int}
+    @test isapprox(P16[1, 1], 2 / 3; rtol = 8 * eps(Float64))
+    @test mismatch(Xoshiro(15), f16, c16, grid(Xoshiro(16), Float64, 40, 1, 6)) ≤ 60
+
+    c32 = PolarSplineBasis(BSplineBasis(GeneralMesh{Float32}([0, 1 / 3, 1]), 2), a64)
+    f32 = PolarSplineBasis(BSplineBasis(GeneralMesh{Float32}([0, 1 / 7, 1 / 3, 1]), 2), a64)
+    P32 = @inferred prolongation_matrix(f32, c32)
+    u32 = [1.0, -2.0, 0.5, zeros(nbasis(c32) - 3)...]
+    @test maximum(
+        abs(evaluate(f32, P32 * u32, (0.0, θ), (1, 0)) -
+            evaluate(c32, u32, (0.0, θ), (1, 0))) for θ in 0.0:0.5:6.0) ≤ 60 * eps(Float64)
+
+    # a rational radial axis whose non-zero pole rounds below the domain in the angular type
+    a32 = PeriodicBSplineBasis(UniformMesh{Float32}(6, 2π), 2)
+    cr = PolarSplineBasis(BSplineBasis(GeneralMesh{Rational{Int}}([-1 // 3, 1 // 3, 1]), 2), a32)
+    fr = PolarSplineBasis(
+        BSplineBasis(GeneralMesh{Rational{Int}}([-1 // 3, 0, 1 // 3, 1]), 2), a32)
+    Pr = @inferred prolongation_matrix(fr, cr)
+    @test Pr isa SparseMatrixCSC{Float32, Int}
+    @test all(isfinite, nonzeros(Pr))
+    @test isapprox(Pr[1, 1], 2.0f0 / 3.0f0; rtol = 8 * eps(Float32))
 end
 
 @testset "$(rpad("prolongation: integer breaks are refused, $M",80))" for M in (Int, Int32, BigInt)
@@ -295,7 +347,8 @@ end
         T == Float32 && @test mismatch(Xoshiro(6), on_cells(4000), on_cells(2000),
             grid(Xoshiro(7), T, 60, 1, 6)) ≤ 60
     end
-    @test_throws "PolarSplineBasis(parent, coarse)" prolongation_matrix(polar(12), polar(6))
+    @test_throws r"^ArgumentError: .*PolarSplineBasis\(parent, coarse\)" prolongation_matrix(
+        polar(12), polar(6))
 
     # an angular mesh that differs in its last bits has the same pole functions: each break
     # moves by 3 eps of the interval, and the cosines move with it
@@ -346,7 +399,8 @@ end
     end
     for y in (range(0, 2π; length = 9), range(-2π, 0; length = 9))
         @test prolongation_matrix(moved(pole(y), 19eps()), pole(y)) isa SparseMatrixCSC
-        @test_throws "pole" prolongation_matrix(moved(pole(y), 22eps()), pole(y))
+        @test_throws r"^ArgumentError: .*splines at the pole differ" prolongation_matrix(
+            moved(pole(y), 22eps()), pole(y))
         # the coarser precision of the angular axes sets both terms, in either order
         z = Float32.(y)
         @test prolongation_matrix(moved(pole(y), 18eps(Float32)), pole(z)) isa
@@ -360,23 +414,30 @@ end
     x[4] += 3eps() * 2π
     near(δ) = (B = pole(x); B.cosθ .= pole(y).cosθ; B.sinθ .= pole(y).sinθ; moved(B, δ))
     @test prolongation_matrix(near(30eps()), pole(y)) isa SparseMatrixCSC
-    @test_throws "pole" prolongation_matrix(near(45eps()), pole(y))
+    @test_throws r"^ArgumentError: .*splines at the pole differ" prolongation_matrix(
+        near(45eps()), pole(y))
     exact() = PolarSplineBasis(BSplineBasis(UniformMesh(2, 1), 2),
         PeriodicBSplineBasis(GeneralMesh{Rational{Int}}(0:6), 1))
     @test prolongation_matrix(moved(exact(), 15eps()), exact()) isa SparseMatrixCSC
-    @test_throws "pole" prolongation_matrix(moved(exact(), 18eps()), exact())
+    @test_throws r"^ArgumentError: .*splines at the pole differ" prolongation_matrix(
+        moved(exact(), 18eps()), exact())
 
     # each of the two splines counts
     for name in (:cosθ, :sinθ)
         mirrored = polar(6)
         getfield(mirrored, name) .*= -1
-        @test_throws "pole" prolongation_matrix(mirrored, polar(6))
-        @test_throws "pole" prolongation_matrix(polar(6), mirrored)
+        @test_throws r"^ArgumentError: .*splines at the pole differ" prolongation_matrix(
+            mirrored, polar(6))
+        @test_throws r"^ArgumentError: .*splines at the pole differ" prolongation_matrix(
+            polar(6), mirrored)
     end
 end
 
 @testset "$(rpad("prolongation: every other pair is refused",80))" begin
-    refused(phrase, f, c) = @test_throws ["ArgumentError", phrase] prolongation_matrix(f, c)
+    refused(phrase,
+        f,
+        c) = @test_throws Regex("^ArgumentError: no prolongation .*$(phrase)") prolongation_matrix(
+        f, c)
     refused("break", clamped([0, 0.3, 1], 2), clamped([0, 0.6, 1], 2))          # as many cells
     refused("break", clamped([0, 0.3, 0.7, 1], 2), clamped([0, 0.3, 0.6, 1], 2))
     refused("break", clamped([0, 0.25, 0.5 + 1e-6, 1], 2), clamped([0, 0.5, 1], 2))
