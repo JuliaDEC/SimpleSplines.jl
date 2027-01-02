@@ -158,7 +158,7 @@ end
             (PeriodicBSplineBasis(UniformMesh{T}(6, 1), 2),
             PeriodicBSplineBasis(UniformMesh{T}(3, 1), 2)))
             u = T[1, 2, -1, 3][1:nbasis(c)]
-            P = prolongation_matrix(f, c)
+            P = @inferred prolongation_matrix(f, c)
             @test P isa SparseMatrixCSC{T, Int}
             v = P * u
             @test eltype(v) == T
@@ -212,36 +212,73 @@ end
     @test_throws "pole" prolongation_matrix(PolarSplineBasis(clamped(ys, p), torus(xt, q)), coarse)
 end
 
-@testset "$(rpad("prolongation: integer breaks",80))" begin
-    on(M, y, p) = BSplineBasis(GeneralMesh{M}(y), p)
-    around(M, y, p) = PeriodicBSplineBasis(GeneralMesh{M}(y), p)
-    X = range(0.0, 6.0; length = 25)
-    for (f, c) in (
-        (on(Int, [0, 1, 2, 4, 5, 6], 2), on(Int, [0, 2, 5, 6], 2)),
-        (on(Int, [0, 1, 4, 6], 3), on(Int, [0, 6], 1)),
-        (around(Int, [0, 1, 2, 4, 5, 6], 2), around(Int, [0, 2, 5, 6], 2)))
-        P = @inferred prolongation_matrix(f, c)
-        @test P isa SparseMatrixCSC{Float64, Int}
-        u = [1.0, -1.0, 0.5, 0.25, -0.75][1:nbasis(c)]
-        @test maximum(abs(evaluate(f, P * u, x) - evaluate(c, u, x)) for x in X) ≤
-              10 * (degree(f) + 1) * eps()
-    end
+@testset "$(rpad("prolongation: the element type is the promotion of the two",80))" begin
+    on(M, y, p = 2) = BSplineBasis(GeneralMesh{M}(y), p)
+    around(M, y, p = 2) = PeriodicBSplineBasis(GeneralMesh{M}(y), p)
     fine, coarse = [0, 1, 2, 4, 5, 6], [0, 2, 5, 6]
-    exact = prolongation_matrix(on(Rational{Int}, fine, 2), on(Rational{Int}, coarse, 2))
-    # the other basis sets the type, in either order
-    for M in (Float32, Float64, Rational{Int})
-        @test prolongation_matrix(on(M, fine, 2), on(Int, coarse, 2)) isa
-              SparseMatrixCSC{M, Int}
-        @test prolongation_matrix(on(Int, fine, 2), on(M, coarse, 2)) isa
-              SparseMatrixCSC{M, Int}
+    types = (Float32, Float64, Rational{Int})
+    for M in types, N in types
+
+        T = promote_type(M, N)
+        for basis in (on, around)
+            @test prolongation_matrix(basis(M, fine), basis(N, coarse)) isa
+                  SparseMatrixCSC{T, Int}
+        end
+        # the axes of one basis have two types
+        for second in (on, around)
+            @test prolongation_matrix(
+                on(M, fine) ⊗ second(N, fine), on(M, coarse) ⊗ second(N, coarse)) isa
+                  SparseMatrixCSC{T, Int}
+        end
+        # the cosines at the pole are not rational
+        T <: Rational && continue
+        disk = PolarSplineBasis(on(M, coarse), around(N, coarse))
+        @test prolongation_matrix(PolarSplineBasis(on(M, fine) ⊗ around(N, fine), disk), disk) isa
+              SparseMatrixCSC{T, Int}
     end
-    @test prolongation_matrix(on(Int, fine, 2), on(Rational{Int}, coarse, 2)) == exact
-    @test_throws r"^ArgumentError: .*is no break of the fine" prolongation_matrix(
-        on(Int, [0, 1, 3, 6], 2), on(Int, [0, 2, 6], 2))
-    # an integer radial axis of a polar basis
-    disk(y) = PolarSplineBasis(on(Int, y, 2), PeriodicBSplineBasis(UniformMesh(6, 2π), 3))
-    @test mismatch(Xoshiro(5), disk([0, 1, 2, 4]), disk([0, 2, 4]),
-        [(s, θ) for s in 0:0.5:4 for θ in 0.0:6]) ≤ 60
+end
+
+@testset "$(rpad("prolongation: integer breaks are refused, $M",80))" for M in (Int, Int32, BigInt)
+    on(T, y, p = 2) = BSplineBasis(GeneralMesh{T}(y), p)
+    around(T, y, p = 2) = PeriodicBSplineBasis(GeneralMesh{T}(y), p)
+    fine, coarse = [0, 1, 2, 4, 5, 6], [0, 2, 5, 6]
+    # the message names the type and the remedy
+    message = Regex("^ArgumentError: no prolongation .*integer type $(M); use a mesh with " *
+                    "floating-point or rational breaks")
+    refused(f, c) = @test_throws message prolongation_matrix(f, c)
+
+    for basis in (on, around)
+        refused(basis(M, fine), basis(M, coarse))
+        refused(basis(M, coarse), basis(M, coarse))
+        # one integer basis is enough, beside each other type
+        for T in (Float32, Float64, Rational{Int})
+            refused(basis(T, fine), basis(M, coarse))
+            refused(basis(M, fine), basis(T, coarse))
+        end
+        # another condition that fails does not hide the type
+        refused(basis(M, fine, 1), basis(M, coarse, 2))
+        refused(basis(M, [0, 1, 3, 6]), basis(M, [0, 2, 5, 6]))
+    end
+    refused(on(M, [0, 1, 4, 6], 3), on(M, [0, 6], 1))
+
+    # one axis of a product, the first or the last
+    for T in (Float32, Float64, Rational{Int})
+        refused(on(T, fine) ⊗ around(M, fine), on(T, coarse) ⊗ around(M, coarse))
+        refused(on(M, fine) ⊗ around(T, fine), on(M, coarse) ⊗ around(T, coarse))
+    end
+
+    # one axis of a polar basis. At degree 1 the Greville points of the angular axis are integers.
+    for T in (Float32, Float64)
+        disk(R, A, y) = PolarSplineBasis(on(R, y), around(A, y, 1))
+        @test disk(T, M, coarse) isa PolarSplineBasis{promote_type(T, M)}
+        refused(disk(T, M, fine), disk(T, M, coarse))
+        refused(disk(M, T, fine), disk(M, T, coarse))
+        # the constructor carries the pole functions along the angular axis
+        c, parent = disk(T, M, coarse), on(T, fine) ⊗ around(M, fine, 1)
+        @test_throws message PolarSplineBasis(parent, c)
+        @test_throws message PolarSplineBasis(parent, disk(T, T, coarse))
+        @test_throws message PolarSplineBasis(on(T, fine) ⊗ around(T, fine, 1), c)
+    end
 end
 
 @testset "$(rpad("prolongation: the pole functions are compared to round-off",80))" begin
@@ -300,7 +337,7 @@ end
     end
 
     # The bound on one mesh, at degree 1: 16 eps, and one unit in the last place of the larger
-    # end, which is 4 eps on both sides of zero and nothing for an integer mesh.
+    # end, which is 4 eps on both sides of zero and nothing for a rational mesh.
     pole(z, q = 1) = PolarSplineBasis(BSplineBasis(UniformMesh(2, 1), 2), torus(z, q))
     function moved(B, δ)
         j = argmin(abs.(B.cosθ))
@@ -324,10 +361,10 @@ end
     near(δ) = (B = pole(x); B.cosθ .= pole(y).cosθ; B.sinθ .= pole(y).sinθ; moved(B, δ))
     @test prolongation_matrix(near(30eps()), pole(y)) isa SparseMatrixCSC
     @test_throws "pole" prolongation_matrix(near(45eps()), pole(y))
-    whole() = PolarSplineBasis(BSplineBasis(UniformMesh(2, 1), 2),
-        PeriodicBSplineBasis(GeneralMesh{Int}(0:6), 1))
-    @test prolongation_matrix(moved(whole(), 15eps()), whole()) isa SparseMatrixCSC
-    @test_throws "pole" prolongation_matrix(moved(whole(), 18eps()), whole())
+    exact() = PolarSplineBasis(BSplineBasis(UniformMesh(2, 1), 2),
+        PeriodicBSplineBasis(GeneralMesh{Rational{Int}}(0:6), 1))
+    @test prolongation_matrix(moved(exact(), 15eps()), exact()) isa SparseMatrixCSC
+    @test_throws "pole" prolongation_matrix(moved(exact(), 18eps()), exact())
 
     # each of the two splines counts
     for name in (:cosθ, :sinθ)

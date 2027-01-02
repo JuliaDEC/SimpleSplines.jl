@@ -154,9 +154,9 @@ a refined angular mesh gives two other splines, and its polar space does not con
 one. `PolarSplineBasis(B, coarse)` builds the polar space of `B` with the ``C`` and ``S`` of
 `coarse` instead: their coefficients ``\cos\theta_j`` and ``\sin\theta_j`` are carried to the
 angular basis of `B` by [`prolongation_matrix`](@ref), and everything above holds with the carried
-values in their place. The angular basis of `coarse` must be nested in the one of `B`, and an
-`ArgumentError` says so where it is not. The radial axis of `B` is free, but
-[`prolongation_matrix`](@ref) from `coarse` needs it to be nested too.
+values in their place. The angular basis of `coarse` must be nested in the one of `B`, and neither
+can have integer breaks; an `ArgumentError` says so where this fails. The radial axis of `B` is
+free, but [`prolongation_matrix`](@ref) from `coarse` needs it to be nested too.
 
 ```jldoctest
 julia> polar(n) = BSplineBasis(UniformMesh(n, 0 .. 1), 3) ⊗

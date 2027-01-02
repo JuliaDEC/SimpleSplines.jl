@@ -44,7 +44,8 @@ Every other pair of spline bases raises an `ArgumentError` that names the condit
 In particular, a higher degree needs a single coarse cell: a spline of degree ``p`` is
 ``\mathcal{C}^{p-1}`` at an interior break, and the splines of a higher degree on simple breaks are
 smoother there. A [`RecombinedBSplineBasis`](@ref) and an [`MSplineBasis`](@ref) are refused, also
-as the radial axis of a polar basis.
+as the radial axis of a polar basis. Integer breaks, as in `GeneralMesh{Int}`, are refused as well,
+also on an axis of a product or of a polar basis; use a mesh with floating-point or rational breaks.
 
 # Accuracy
 
@@ -54,11 +55,10 @@ combinations, so it does not amplify the coefficients.
 
 Two meshes can compute a common break with different rounding. A coarse break therefore counts as
 a break of the fine mesh within ``4 \varepsilon \max(|a|, |b|)``, where ``[a,b]`` is the interval
-of the fine mesh and ``\varepsilon`` is the larger `eps` of the two element types; the `eps` of an
-integer type and of `Rational` counts as zero. Such a difference changes the function by an amount
-that grows with the ratio of the difference to the width of the cells: it is round-off only where
-the cells are wide against the tolerance. For degree 0 the two functions differ between the two
-breaks by the jump.
+of the fine mesh and ``\varepsilon`` is the larger `eps` of the two element types; the `eps` of
+`Rational` counts as zero. Such a difference changes the function by an amount that grows with the
+ratio of the difference to the width of the cells: it is round-off only where the cells are wide
+against the tolerance. For degree 0 the two functions differ between the two breaks by the jump.
 
 The angular splines at the pole of two polar bases count as the same where their coefficients in
 the fine angular basis, of degree ``q``, differ by at most ``8 (q + 1) \varepsilon`` plus the largest
@@ -66,8 +66,7 @@ difference between a coarse angular break and its fine one and one unit in the l
 larger end of the angular interval, so two default bases on very fine angular meshes, whose splines
 differ by less than this, are accepted. Here ``\varepsilon`` counts the types of the angular axes too.
 
-The element type is the promotion of the types of the two bases, and two integer types give a
-floating-point matrix, in `Float64` for `Int`.
+The element type is the promotion of the types of the two bases.
 
 See [Refinement](@ref theory-refinement) for the derivation, and [Refinement](@ref usage-refinement)
 for examples.
@@ -79,6 +78,7 @@ function prolongation_matrix(fine::AbstractSplineBasis, coarse::AbstractSplineBa
 end
 
 function prolongation_matrix(fine::BSplineBasis, coarse::BSplineBasis)
+    _check_not_integer(fine, coarse)
     p, q = degree(coarse), degree(fine)
     p == q || (p < q && ncells(coarse) == 1) ||
         _not_nested(fine, coarse,
@@ -88,6 +88,7 @@ function prolongation_matrix(fine::BSplineBasis, coarse::BSplineBasis)
 end
 
 function prolongation_matrix(fine::PeriodicBSplineBasis, coarse::PeriodicBSplineBasis)
+    _check_not_integer(fine, coarse)
     p, q = degree(coarse), degree(fine)
     p == q || _not_nested(fine, coarse,
         "the degree of the fine basis is $(q) and the degree of the coarse one is $(p); they " *
@@ -156,13 +157,23 @@ function _check_unconstrained(fine, coarse, ::MSplineBasis)
         "the B-splines themselves")
 end
 
+# The weights are quotients, which an integer type does not hold, so the matrix would not have the
+# promoted type of the two bases.
+function _check_not_integer(fine, coarse)
+    for T in (eltype(fine), eltype(coarse))
+        T <: Integer && _not_nested(fine, coarse,
+            "the breaks have the integer type $(T); use a mesh with floating-point or rational " *
+            "breaks")
+    end
+end
+
 ## ---------------------------------------------------------------------------------------
 ## The breaks
 ## ---------------------------------------------------------------------------------------
 
 # The spacing of the numbers at `z`, in the coarser of the two precisions.
 _epsilon(::Type{T}, z) where {T} = eps(T(z))
-_epsilon(::Type{T}, z) where {T <: Union{Integer, Rational}} = zero(T)
+_epsilon(::Type{T}, z) where {T <: Rational} = zero(T)
 _epsilon(fine, coarse, z = 1) = max(_epsilon(eltype(fine), z), _epsilon(eltype(coarse), z))
 
 # The distance within which a coarse break is a break of the fine mesh.
@@ -203,8 +214,7 @@ end
 # quotients of sums of positive distances, so no entry is negative and nothing cancels.
 function _prolongation_matrix(fine::AbstractBSplineBasis{T},
         coarse::AbstractBSplineBasis{S}) where {T, S}
-    # The weights are quotients, so integer breaks give floating-point entries.
-    R = typeof(one(promote_type(T, S)) / one(promote_type(T, S)))
+    R = promote_type(T, S)
     m = _match_breaks(fine, coarse)
     n = nbasis(coarse)
     rows = [sparsevec([i], [one(R)], n) for i in 1:n]

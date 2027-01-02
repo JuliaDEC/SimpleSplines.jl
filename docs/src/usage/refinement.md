@@ -166,6 +166,7 @@ end
 | a periodic basis in a clamped one | keep the kind of the basis; the pair is refused even where the space is nested |
 | a [`RecombinedBSplineBasis`](@ref), also as the radial axis of a polar basis | use the unconstrained basis and impose the condition on the coefficients |
 | an [`MSplineBasis`](@ref) | use the B-spline basis of the same degree |
+| integer breaks, as in `GeneralMesh{Int}`, also on one axis of a product or of a polar basis | use a mesh with floating-point or rational breaks |
 
 [`l2_projection`](@ref) exists for every pair, but it gives another function where the spaces are
 not nested, and it gives no message.
